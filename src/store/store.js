@@ -20,6 +20,7 @@ import { couponApi } from '../services/api/couponApi';
 import { bannerApi } from '../services/api/bannerApi';
 import { blogApi } from '../services/api/blogApi';
 import { featureApi } from '../services/api/featureApi';
+import { notificationApi } from '../services/api/notificationApi';
 
 // Redux Persist Configuration
 const persistConfig = {
@@ -47,7 +48,8 @@ const persistConfig = {
     couponApi.reducerPath,       // Coupons - must be fresh after mutations
     bannerApi.reducerPath,       // Banners - must be fresh after mutations
     blogApi.reducerPath,         // Blog posts - must be fresh after mutations
-    featureApi.reducerPath       // Feature flags - a stale map would show the client a hidden feature
+    featureApi.reducerPath,      // Feature flags - a stale map would show the client a hidden feature
+    notificationApi.reducerPath  // Notification campaigns - status/counts change server-side
   ],
   // Throttle writes to localStorage (better performance)
   throttle: 1000,
@@ -70,7 +72,8 @@ const rootReducer = combineReducers({
   [couponApi.reducerPath]: couponApi.reducer,
   [bannerApi.reducerPath]: bannerApi.reducer,
   [blogApi.reducerPath]: blogApi.reducer,
-  [featureApi.reducerPath]: featureApi.reducer
+  [featureApi.reducerPath]: featureApi.reducer,
+  [notificationApi.reducerPath]: notificationApi.reducer
 });
 
 // Wrap with persistReducer
@@ -106,6 +109,7 @@ export const store = configureStore({
       .concat(bannerApi.middleware)
       .concat(blogApi.middleware)
       .concat(featureApi.middleware)
+      .concat(notificationApi.middleware)
 });
 
 // Enable refetchOnFocus/refetchOnReconnect behaviors
