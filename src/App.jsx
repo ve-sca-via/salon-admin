@@ -37,6 +37,7 @@ const PartnerRequests = lazy(() => import('./pages/PartnerRequests').then(module
 const SystemConfig = lazy(() => import('./pages/SystemConfig').then(module => ({ default: module.SystemConfig })));
 const Products = lazy(() => import('./pages/Products'));
 const Banners = lazy(() => import('./pages/Banners'));
+const Notifications = lazy(() => import('./pages/Notifications'));
 const ProductOrders = lazy(() => import('./pages/ProductOrders').then(module => ({ default: module.ProductOrders })));
 const Coupons = lazy(() => import('./pages/Coupons'));
 const Blog = lazy(() => import('./pages/Blog'));
@@ -244,6 +245,15 @@ function AppContent() {
                 <Route path="/banners" element={
                   <ErrorBoundary fallback="page">
                     <Banners />
+                  </ErrorBoundary>
+                } />
+                {/* Feature-gated ('push_notifications'): 404 page for the client
+                    until enabled; the backend 404s the matching API routes. */}
+                <Route path="/notifications" element={
+                  <ErrorBoundary fallback="page">
+                    <FeatureRoute feature="push_notifications">
+                      <Notifications />
+                    </FeatureRoute>
                   </ErrorBoundary>
                 } />
                 <Route path="/product-orders" element={
