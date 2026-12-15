@@ -7,6 +7,7 @@ export const ROLES = {
   ADMIN: 'admin',                          // Admin users (cannot create other admins)
   RELATIONSHIP_MANAGER: 'relationship_manager',  // Field agents/RM (can be created by admin)
   VENDOR: 'vendor',                        // Salon owners/vendors
+  REGULAR_BUYER: 'regular_buyer',          // B2B product buyers (created on RM-request approval)
   CUSTOMER: 'customer'                     // Regular customers (can be created by admin)
 };
 
@@ -15,6 +16,7 @@ export const ROLE_LABELS = {
   admin: 'Admin',
   relationship_manager: 'Relationship Manager',
   vendor: 'Vendor',
+  regular_buyer: 'Business Buyer',
   customer: 'Customer'
 };
 
