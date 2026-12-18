@@ -149,11 +149,28 @@ export const PendingSalons = () => {
       
       const notes = approvalNotes.trim() || `Approved by ${user?.full_name || 'admin'}`;
       
-      await approveRequest({
+      const result = await approveRequest({
         requestId: selectedRequest.id,
         adminNotes: notes,
         customRegistrationFeeAmount: customFee
       }).unwrap();
+
+      // The backend approves even when a later step fails (account creation,
+      // geocoding, RM points) and lists those failures as warnings. Show them
+      // instead of the all-clear, so a buyer whose account was never created is
+      // not reported as able to log in (audit F-26).
+      const warnings = result?.data?.warnings || [];
+      if (warnings.length > 0) {
+        toast.warning(
+          `${selectedRequest.business_name} was approved, but: ${warnings.join('; ')}`,
+          { autoClose: false }
+        );
+        setIsReviewModalOpen(false);
+        setApprovalNotes('');
+        setCustomFee('');
+        setSelectedRequest(null);
+        return;
+      }
 
       // A regular_buyer's account is created right here, synchronously - there's no
       // emailed link and no self-service activation step for that role anymore.
