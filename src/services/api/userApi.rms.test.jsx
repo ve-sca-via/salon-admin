@@ -69,9 +69,33 @@ describe('updateRMProfile', () => {
   });
 });
 
+// =====================================================================
+// POST /admin/rms/{id}/reassign-salons  (audit F-24)
+// =====================================================================
+describe('reassignRMSalons', () => {
+  it('POSTs the target RM to /admin/rms/{id}/reassign-salons', async () => {
+    let seenPath = null, body = null;
+    server.use(
+      http.post(`${BASE}/rms/:id/reassign-salons`, async ({ request }) => {
+        seenPath = new URL(request.url).pathname;
+        body = await request.json();
+        return HttpResponse.json({ success: true, salons_moved: 3 });
+      })
+    );
+
+    const res = await store.dispatch(
+      userApi.endpoints.reassignRMSalons.initiate({ rmId: 'rm1', toRmId: 'rm2' })
+    );
+    expect(seenPath).toBe('/api/v1/admin/rms/rm1/reassign-salons');
+    expect(body).toEqual({ to_rm_id: 'rm2' });
+    expect(res.data.salons_moved).toBe(3);
+  });
+});
+
 describe('exports', () => {
   it('exposes the admin RM hooks', () => {
     expect(userApiModule.useGetAllRMsQuery).toBeTypeOf('function');
     expect(userApiModule.useUpdateRMProfileMutation).toBeTypeOf('function');
+    expect(userApiModule.useReassignRMSalonsMutation).toBeTypeOf('function');
   });
 });

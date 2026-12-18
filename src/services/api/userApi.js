@@ -133,6 +133,16 @@ export const userApi = createApi({
       }),
       invalidatesTags: ['RMs', { type: 'Users', id: 'LIST' }],
     }),
+
+    // Move all of an RM's salons to another active RM (audit F-24)
+    reassignRMSalons: builder.mutation({
+      query: ({ rmId, toRmId }) => ({
+        url: `/api/v1/admin/rms/${rmId}/reassign-salons`,
+        method: 'post',
+        data: { to_rm_id: toRmId },
+      }),
+      invalidatesTags: ['RMs'],
+    }),
   }),
 });
 
@@ -143,4 +153,5 @@ export const {
   useDeleteUserMutation,
   useGetAllRMsQuery,
   useUpdateRMProfileMutation,
+  useReassignRMSalonsMutation,
 } = userApi;
