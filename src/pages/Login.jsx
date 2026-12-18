@@ -5,6 +5,8 @@ import { setUser, setError } from '../store/slices/authSlice';
 import { login as loginApi } from '../services/api/authApi';
 import { toast } from 'react-toastify';
 
+const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3000';
+
 export const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -121,6 +123,18 @@ export const Login = () => {
                 )}
               </button>
             </div>
+          </div>
+
+          {/* Password reset runs on the website; the new password then works here (audit F-28) */}
+          <div className="-mt-3 text-right">
+            <a
+              href={`${FRONTEND_URL}/forgot-password`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium text-orange-600 hover:text-orange-700"
+            >
+              Forgot password?
+            </a>
           </div>
 
           {/* Sign In Button */}

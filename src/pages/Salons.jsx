@@ -21,6 +21,7 @@ import {
   MapPin, Phone, Mail, User, Users, Eye, 
   Power, Shield, TrendingUp, Calendar, Search, Filter, Send, FileText
 } from 'lucide-react';
+import { displayEmail } from '../utils/displayEmail';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
 const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3000';
@@ -334,7 +335,7 @@ const Salons = () => {
           </div>
           <div className="flex items-center gap-1 text-gray-600 truncate max-w-[200px]">
             <Mail className="w-3 h-3" />
-            <span className="truncate" title={salon.email}>{salon.email || 'N/A'}</span>
+            <span className="truncate" title={salon.email}>{displayEmail(salon.email)}</span>
           </div>
         </div>
       )
