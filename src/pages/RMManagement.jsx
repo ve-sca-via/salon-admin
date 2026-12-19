@@ -5,7 +5,11 @@ import { Button } from '../components/common/Button';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Modal } from '../components/common/Modal';
 import { Table } from '../components/common/Table';
-import { useGetAllRMsQuery, useUpdateRMProfileMutation } from '../services/api/userApi';
+import {
+  useGetAllRMsQuery,
+  useReassignRMSalonsMutation,
+  useUpdateRMProfileMutation,
+} from '../services/api/userApi';
 import { usePagination } from '../hooks/usePagination';
 import { buildEstimatedPagination } from '../utils/pagination';
 import { format } from 'date-fns';
@@ -22,6 +26,9 @@ export const RMManagement = () => {
   const { currentPage, onPageChange, offset, pageSize } = usePagination([]);
   const { data: rmsData, isLoading } = useGetAllRMsQuery({ limit: pageSize, offset });
   const [updateRMProfile, { isLoading: isUpdating }] = useUpdateRMProfileMutation();
+  const [reassignRMSalons, { isLoading: isReassigning }] = useReassignRMSalonsMutation();
+  // Every RM, not just this page, for the "move salons to" picker.
+  const { data: allRmsData } = useGetAllRMsQuery({ limit: 500, offset: 0 });
   
   const rms = rmsData?.data || rmsData || [];
   const tablePagination = buildEstimatedPagination(currentPage, rms, pageSize);
@@ -29,6 +36,8 @@ export const RMManagement = () => {
   const [selectedRM, setSelectedRM] = useState(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
+  const [reassignTargetId, setReassignTargetId] = useState('');
   const [editFormData, setEditFormData] = useState({
     full_name: '',
     email: '',
@@ -58,6 +67,42 @@ export const RMManagement = () => {
       is_active: rm.profiles?.is_active ?? rm.is_active ?? true,
     });
     setIsEditModalOpen(true);
+  };
+
+  const isRmActive = (rm) => rm.profiles?.is_active ?? rm.is_active ?? true;
+  const allRms = allRmsData?.data || allRmsData || [];
+  const reassignTargets = selectedRM
+    ? allRms.filter((rm) => rm.id !== selectedRM.id && isRmActive(rm))
+    : [];
+
+  const openReassignModal = (rm) => {
+    setSelectedRM(rm);
+    setReassignTargetId('');
+    setIsReassignModalOpen(true);
+  };
+
+  // Audit F-24: a departed RM's salons need a new owner. Only the salons
+  // move; the RM's requests and points stay with them.
+  const handleReassign = async () => {
+    if (!reassignTargetId) {
+      toast.error('Choose the RM who takes over the salons');
+      return;
+    }
+    try {
+      const result = await reassignRMSalons({
+        rmId: selectedRM.id,
+        toRmId: reassignTargetId,
+      }).unwrap();
+      const moved = result?.salons_moved ?? 0;
+      toast.success(
+        moved === 0
+          ? `${selectedRM.profiles?.full_name || 'This RM'} has no salons to move`
+          : `Moved ${moved} salon${moved === 1 ? '' : 's'}`
+      );
+      setIsReassignModalOpen(false);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to move salons'));
+    }
   };
 
   const handleEditSubmit = async (e) => {
@@ -152,6 +197,13 @@ export const RMManagement = () => {
             onClick={() => openEditModal(row)}
           >
             Edit
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => openReassignModal(row)}
+          >
+            Move salons
           </Button>
         </div>
       ),
@@ -518,6 +570,58 @@ export const RMManagement = () => {
               </Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Move salons modal */}
+      <Modal
+        isOpen={isReassignModalOpen}
+        onClose={() => setIsReassignModalOpen(false)}
+        title="Move salons to another RM"
+      >
+        {selectedRM && (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              Every salon assigned to <strong>{selectedRM.profiles?.full_name || 'this RM'}</strong> moves
+              to the RM you choose. Their submitted requests and points stay with them.
+            </p>
+            <div>
+              <label htmlFor="reassign-target" className="block text-sm font-medium text-gray-700 mb-1">
+                New RM
+              </label>
+              <select
+                id="reassign-target"
+                value={reassignTargetId}
+                onChange={(e) => setReassignTargetId(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value="">Choose an active RM</option>
+                {reassignTargets.map((rm) => (
+                  <option key={rm.id} value={rm.id}>
+                    {rm.profiles?.full_name || rm.employee_id || rm.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-3 pt-4 border-t">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setIsReassignModalOpen(false)}
+                disabled={isReassigning}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleReassign}
+                disabled={isReassigning || !reassignTargetId}
+              >
+                {isReassigning ? 'Moving...' : 'Move salons'}
+              </Button>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

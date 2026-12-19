@@ -19,6 +19,7 @@ import { ROLES, ROLE_LABELS, CREATABLE_ROLES } from '../config/constants';
 import { usePagination } from '../hooks/usePagination';
 import { buildTablePagination } from '../utils/pagination';
 import { MOBILE_LENGTH, mobileError, toLocalMobile } from '../utils/phone';
+import { displayEmail } from '../utils/displayEmail';
 
 export const Users = () => {
   // RTK Query hooks
@@ -345,7 +346,7 @@ export const Users = () => {
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.full_name || 'N/A'}</div>
-          <div className="text-sm text-gray-500">{row.email}</div>
+          <div className="text-sm text-gray-500">{displayEmail(row.email, row.phone)}</div>
         </div>
       ),
     },

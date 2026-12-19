@@ -21,7 +21,9 @@ const STATUS_COLORS = {
 const STATUS_OPTIONS = [
   { value: 'new', label: 'New' },
   { value: 'contacted', label: 'Contacted' },
-  { value: 'approved', label: 'Approved' },
+  // 'approved' is the stored value; it only records interest, so it is shown as
+  // "Qualified" — it creates no salon or account (audit F-28).
+  { value: 'approved', label: 'Qualified' },
   { value: 'rejected', label: 'Rejected' },
 ];
 
@@ -165,7 +167,7 @@ export const PartnerRequests = () => {
               </div>
             </Card>
             <Card>
-              <div className="text-sm text-gray-600">Approved</div>
+              <div className="text-sm text-gray-600">Qualified</div>
               <div className="text-2xl font-bold text-emerald-600">
                 {requests.filter((r) => r.status === 'approved').length}
               </div>
@@ -394,6 +396,9 @@ const UpdateStatusModal = ({ request, onClose, onUpdate, isLoading }) => {
               </option>
             ))}
           </select>
+          <p className="mt-1 text-xs text-gray-500">
+            Status is for tracking only. To onboard the salon, an RM submits it for approval.
+          </p>
         </div>
 
         <div>
