@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useSelector, useDispatch } from 'react-redux';
+import { useState } from 'react';
+import { useSelector } from 'react-redux';
 import axios from 'axios';
 import { Table } from '../components/common/Table';
 import { Modal } from '../components/common/Modal';
@@ -14,9 +14,7 @@ import {
   useGetPendingSalonsQuery,
   useApproveVendorRequestMutation,
   useRejectVendorRequestMutation,
-  salonApi
 } from '../services/api/salonApi';
-import { supabase } from '../config/supabase';
 import { usePagination } from '../hooks/usePagination';
 import { buildEstimatedPagination } from '../utils/pagination';
 
@@ -61,7 +59,6 @@ export const PendingSalons = () => {
   const { currentPage, onPageChange, offset, pageSize } = usePagination([]);
 
   // RTK Query hooks
-  const dispatch = useDispatch();
   const { data: pendingData, isLoading, isFetching } = useGetPendingSalonsQuery({
     limit: pageSize,
     offset,
@@ -80,68 +77,6 @@ export const PendingSalons = () => {
   const [customFee, setCustomFee] = useState('');
   const [processing, setProcessing] = useState(false);
   const { user } = useSelector((state) => state.auth);
-
-  useEffect(() => {
-    // Subscribe to real-time changes on vendor_join_requests table
-    const channel = supabase
-      .channel('vendor-requests-changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*', // Listen to all events (INSERT, UPDATE, DELETE)
-          schema: 'public',
-          table: 'vendor_join_requests',
-          filter: 'status=eq.pending', // Only listen to pending requests (column is `status`, not `status_filter`)
-        },
-        (payload) => {
-          // Manually update cache instead of full refetch for better performance
-          if (payload.eventType === 'INSERT') {
-            // Add new request to cache
-            dispatch(
-              salonApi.util.updateQueryData('getPendingSalons', {}, (draft) => {
-                if (draft?.data) {
-                  draft.data.unshift(payload.new);
-                }
-              })
-            );
-            
-            const salonName = payload.new?.business_name || 'New Salon';
-            toast.info(`🔔 ${salonName} submitted for approval!`, { 
-              autoClose: 5000,
-              position: 'top-right',
-              theme: 'light',
-            });
-          } else if (payload.eventType === 'UPDATE') {
-            // Update existing request in cache
-            dispatch(
-              salonApi.util.updateQueryData('getPendingSalons', {}, (draft) => {
-                if (draft?.data) {
-                  const index = draft.data.findIndex(r => r.id === payload.new.id);
-                  if (index !== -1) {
-                    draft.data[index] = payload.new;
-                  }
-                }
-              })
-            );
-          } else if (payload.eventType === 'DELETE') {
-            // Remove from cache
-            dispatch(
-              salonApi.util.updateQueryData('getPendingSalons', {}, (draft) => {
-                if (draft?.data) {
-                  draft.data = draft.data.filter(r => r.id !== payload.old.id);
-                }
-              })
-            );
-          }
-        }
-      )
-      .subscribe();
-
-    // Cleanup subscription on unmount
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [dispatch]);
 
   const handleApprove = async () => {
     try {

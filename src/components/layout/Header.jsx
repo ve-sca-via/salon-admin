@@ -1,7 +1,6 @@
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
-import { supabase } from '../../config/supabase';
 import { logout as logoutAction } from '../../store/slices/authSlice';
 import { toast } from 'react-toastify';
 import { logout as apiLogout } from '../../services/api/authApi';
@@ -28,43 +27,6 @@ export const Header = () => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  // Real-time alerts for new pending salon submissions (toast only; no bell UI)
-  useEffect(() => {
-    const channel = supabase
-      .channel('header-notifications')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'vendor_join_requests',
-          filter: 'status=eq.pending',
-        },
-        () => {
-          toast.info('🔔 New salon submission received!', {
-            autoClose: 5000,
-            onClick: () => navigate('/pending-salons'),
-          });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'vendor_join_requests',
-        },
-        () => {
-          // RTK Query refetches when cache is invalidated elsewhere
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [navigate]);
 
   const handleLogout = async () => {
     setShowUserMenu(false);
