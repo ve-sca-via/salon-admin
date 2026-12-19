@@ -1,6 +1,4 @@
 import { Link, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import { supabase } from '../../config/supabase';
 import { 
   useGetPendingSalonsQuery,
   salonApi 
@@ -26,55 +24,20 @@ export const Sidebar = () => {
   const dispatch = useDispatch();
   
   // Use RTK Query to fetch pending salons
-  const { data: pendingSalonsData } = useGetPendingSalonsQuery({ limit: 100 });
+  const { data: pendingSalonsData } = useGetPendingSalonsQuery(
+    { limit: 100 },
+    // Refresh the badge so new submissions show up without a reload.
+    { pollingInterval: 60_000, skipPollingIfUnfocused: true }
+  );
   const pendingCount = pendingSalonsData?.data?.length || 0;
 
   // Drives which gated nav items render. Cosmetic only — the backend 404s on
   // the matching routes regardless of what the sidebar shows.
   const { isEnabled, isInternalOnly, isInternal } = useFeatures();
   
-  const [hasNewNotification, setHasNewNotification] = useState(false);
-
   // Sub-routes (e.g. /blog/:postId/edit) keep their parent nav item highlighted.
   const isActive = (path) =>
     location.pathname === path || (path !== '/' && location.pathname.startsWith(`${path}/`));
-
-  useEffect(() => {
-    // Subscribe to real-time changes
-    const channel = supabase
-      .channel('sidebar-notifications')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'vendor_join_requests',
-          filter: 'status=eq.pending',
-        },
-        (payload) => {
-          setHasNewNotification(true);
-          
-          // Remove animation after 3 seconds
-          setTimeout(() => setHasNewNotification(false), 3000);
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'vendor_join_requests',
-        },
-        () => {
-          // RTK Query will automatically refetch when cache is invalidated
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
 
   // Prefetch handlers for instant navigation
   const handlePrefetch = (path) => {
@@ -352,11 +315,7 @@ export const Sidebar = () => {
               )}
             </div>
             {item.badge > 0 && (
-              <span className={`px-2 py-1 text-xs font-semibold text-white rounded-full transition-all ${
-                hasNewNotification && item.path === '/pending-salons'
-                  ? 'bg-red-600 animate-pulse'
-                  : item.badgeColor || 'bg-red-500'
-              }`}>
+              <span className={`px-2 py-1 text-xs font-semibold text-white rounded-full transition-all ${item.badgeColor || 'bg-red-500'}`}>
                 {item.badge > 99 ? '99+' : item.badge}
               </span>
             )}

@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
+import { useDispatch } from 'react-redux';
 import { 
   useGetAllUsersQuery, 
   useCreateUserMutation, 
   useUpdateUserMutation, 
   useDeleteUserMutation 
 } from '../services/api/userApi';
+import { salonApi } from '../services/api/salonApi';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
@@ -17,6 +19,7 @@ import { ROLES, ROLE_LABELS, CREATABLE_ROLES } from '../config/constants';
 import { usePagination } from '../hooks/usePagination';
 import { buildTablePagination } from '../utils/pagination';
 import { MOBILE_LENGTH, mobileError, toLocalMobile } from '../utils/phone';
+import { displayEmail } from '../utils/displayEmail';
 
 export const Users = () => {
   // RTK Query hooks
@@ -43,6 +46,7 @@ export const Users = () => {
   const [createUserMutation, { isLoading: isCreating }] = useCreateUserMutation();
   const [updateUserMutation, { isLoading: isUpdating }] = useUpdateUserMutation();
   const [deleteUserMutation] = useDeleteUserMutation();
+  const dispatch = useDispatch();
 
   // Use currentData (not data) so stale results from a previous search are not shown
   const users = currentData?.data || [];
@@ -261,6 +265,46 @@ export const Users = () => {
     }
   };
 
+  // Suspend / reactivate. A suspended account is refused at login and on its next
+  // API call (every request re-checks profiles.is_active), so it takes effect at once.
+  // Suspending a salon owner also hides their salon(s); reactivating restores the
+  // login only, and the salon is re-listed by hand on the Salons page.
+  const handleToggleActive = async (user) => {
+    const name = user.full_name || user.email;
+    const suspending = user.is_active !== false;
+    const isVendor = user.user_role === ROLES.VENDOR;
+    let message;
+    if (suspending) {
+      message = `Suspend ${name}? They will be signed out and can't sign in until you reactivate them.`;
+      if (isVendor) {
+        message += '\n\nTheir salon will also be taken off the website and app, so customers can no longer book it. ' +
+          'Existing bookings are not cancelled.';
+      }
+    } else {
+      message = `Reactivate ${name}? They will be able to sign in again.`;
+      if (isVendor) {
+        message += '\n\nTheir salon stays hidden. Turn it back on from the Salons page when it should be listed again.';
+      }
+    }
+    if (!window.confirm(message)) return;
+
+    try {
+      const result = await updateUserMutation({
+        userId: user.id,
+        data: { is_active: !suspending },
+      }).unwrap();
+      const hidden = result?.salons_hidden ?? 0;
+      if (hidden > 0) {
+        dispatch(salonApi.util.invalidateTags(['Salons']));
+        toast.success(`User suspended and ${hidden === 1 ? 'their salon' : `${hidden} salons`} hidden`);
+      } else {
+        toast.success(suspending ? 'User suspended' : 'User reactivated');
+      }
+    } catch (error) {
+      toast.error(error?.data?.detail || 'Failed to update user');
+    }
+  };
+
   const handleDelete = async (user) => {
     // Prevent deleting admin users
     if (user.user_role === ROLES.ADMIN) {
@@ -286,6 +330,8 @@ export const Users = () => {
         return 'warning';
       case ROLES.VENDOR:
         return 'info';
+      case ROLES.REGULAR_BUYER:
+        return 'success';
       case ROLES.CUSTOMER:
         return 'primary';
       default:
@@ -300,7 +346,7 @@ export const Users = () => {
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.full_name || 'N/A'}</div>
-          <div className="text-sm text-gray-500">{row.email}</div>
+          <div className="text-sm text-gray-500">{displayEmail(row.email, row.phone)}</div>
         </div>
       ),
     },
@@ -319,6 +365,15 @@ export const Users = () => {
       cell: (row) => row.phone || 'N/A',
     },
     {
+      header: 'Status',
+      accessorKey: 'is_active',
+      cell: (row) => (
+        row.is_active === false
+          ? <Badge variant="danger">Suspended</Badge>
+          : <Badge variant="default">Active</Badge>
+      ),
+    },
+    {
       header: 'Joined',
       accessorKey: 'created_at',
       cell: (row) => format(new Date(row.created_at), 'MMM dd, yyyy'),
@@ -330,6 +385,16 @@ export const Users = () => {
           <Button size="sm" variant="outline" onClick={() => handleEdit(row)}>
             Edit
           </Button>
+          {row.user_role !== ROLES.ADMIN && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => handleToggleActive(row)}
+              disabled={isUpdating}
+            >
+              {row.is_active === false ? 'Reactivate' : 'Suspend'}
+            </Button>
+          )}
           <Button 
             size="sm" 
             variant="danger" 
