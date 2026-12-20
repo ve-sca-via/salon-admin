@@ -84,6 +84,8 @@ describe('Salons (admin)', () => {
     renderPage(<Salons />, [salonApi]);
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByText('Studio 000')).toBeNull();
+    // Exact name: no "0" that would read as "no salons".
+    expect(screen.getByRole('button', { name: 'All Salons' })).toBeInTheDocument();
   });
 
   it('deactivates only after confirming, with one request', async () => {

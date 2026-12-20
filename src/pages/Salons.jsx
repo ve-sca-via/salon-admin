@@ -127,20 +127,15 @@ const Salons = () => {
     pageSize
   );
 
-  // Dashboard statistics
+  // Counts for the filter chips; left out until the list is known.
   const stats = useMemo(() => {
-    if (!salonsData?.data) return {
-      total: 0,
-      active: 0,
-      needsVerification: 0,
-      needsPayment: 0,
-    };
-    
+    if (!salonsData?.data) return {};
+
     const salons = salonsData.data;
     
     return {
       total: salons.length,
-      active: salons.filter(s => s.is_active).length,
+      inactive: salons.filter(s => !s.is_active).length,
       needsVerification: salons.filter(s => !s.is_verified).length,
       needsPayment: salons.filter(s => !s.registration_fee_paid).length,
     };
@@ -385,7 +380,7 @@ const Salons = () => {
     { value: 'all', label: 'All Salons', count: stats.total },
     { value: 'needs_verification', label: 'Needs Verification', count: stats.needsVerification },
     { value: 'needs_payment', label: 'Needs Payment', count: stats.needsPayment },
-    { value: 'inactive', label: 'Inactive', count: stats.total - stats.active },
+    { value: 'inactive', label: 'Inactive', count: stats.inactive },
   ];
 
   return (
