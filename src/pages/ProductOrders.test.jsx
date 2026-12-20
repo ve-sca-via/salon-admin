@@ -105,4 +105,16 @@ describe('ProductOrders', () => {
       expect(screen.queryByText('ORD-1')).toBeNull();
     }
   });
+
+  it('opens filtered from a link, and ignores an unknown status', async () => {
+    orders = [order(), order({ id: 'o2', order_number: 'ORD-2', status: 'cancelled' })];
+    const { unmount } = renderPage(<ProductOrders />, [productOrderApi], { route: '/product-orders?status=refund_needed' });
+    expect(await screen.findByText('ORD-2')).toBeInTheDocument();
+    expect(screen.queryByText('ORD-1')).toBeNull();
+    unmount();
+
+    renderPage(<ProductOrders />, [productOrderApi], { route: '/product-orders?status=nonsense' });
+    expect(await screen.findByText('ORD-1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Status')).toHaveValue('');
+  });
 });

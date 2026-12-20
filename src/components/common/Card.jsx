@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 /**
  * `flush` is for cards that hold a Table: below lg the rows are cards
  * themselves, so the outer card gives up its frame and padding.
@@ -23,49 +25,32 @@ export const Card = ({ title, subtitle, children, className = '', actions, flush
   );
 };
 
-/** Full-size tile from lg up; a compact number + label below it. */
-export const StatCard = ({ title, value, icon, trend, trendValue, color = 'blue' }) => {
-  const colors = {
-    blue: 'from-blue-500 to-blue-600',
-    green: 'from-green-500 to-green-600',
-    emerald: 'from-emerald-500 to-emerald-600',
-    yellow: 'from-yellow-500 to-yellow-600',
-    orange: 'from-orange-500 to-orange-600',
-    red: 'from-red-500 to-red-600',
-    purple: 'from-purple-500 to-purple-600',
-    indigo: 'from-indigo-500 to-indigo-600',
-    pink: 'from-pink-500 to-pink-600',
-    cyan: 'from-cyan-500 to-cyan-600',
-  };
-
-  return (
-    <div className="min-w-0 rounded-xl bg-white p-2 shadow-sm transition-shadow sm:p-2.5 lg:p-4 xl:p-6 lg:shadow-md lg:hover:shadow-lg">
-      <div className="flex items-center justify-between gap-3 max-lg:h-full">
-        <div className="flex min-w-0 flex-1 flex-col max-lg:h-full max-lg:justify-between">
-          <p className="text-xs font-medium leading-tight text-gray-600 lg:mb-2 lg:text-sm">{title}</p>
-          <p
-            className={`font-bold text-gray-900 wrap-anywhere max-lg:mt-1 sm:text-xl sm:tracking-normal xl:text-2xl 2xl:text-3xl ${
-              String(value).length > 9 ? 'text-sm tracking-tight max-[359px]:text-xs' : 'text-base'
-            }`}
-          >
-            {value}
-          </p>
-          {trend && (
-            <div className="mt-2 flex items-center max-lg:hidden">
-              <span className={`text-sm font-medium ${trend === 'up' ? 'text-green-600' : 'text-red-600'}`}>
-                {trend === 'up' ? '↑' : '↓'} {trendValue}
-              </span>
-              <span className="ml-2 text-sm text-gray-500">vs last period</span>
-            </div>
-          )}
-        </div>
-        {icon && (
-          <div className={`bg-gradient-to-br ${colors[color]} shrink-0 rounded-xl p-3 shadow-md max-lg:hidden 2xl:p-4`}>
-            {icon}
-          </div>
-        )}
+/** One headline number. With `to` the whole card is a link; without it, it is plain. */
+export const StatCard = ({ title, value, caption, to, icon: Icon, className = '' }) => {
+  const content = (
+    <>
+      <div className="min-w-0">
+        <p className="text-xs font-medium leading-tight text-gray-600 lg:text-sm">{title}</p>
+        <p className="mt-1 text-xl font-bold text-gray-900 wrap-anywhere lg:text-2xl">{value}</p>
+        {caption && <p className="text-xs text-gray-500 lg:text-sm">{caption}</p>}
       </div>
-    </div>
+      {Icon && (
+        <span className="shrink-0 rounded-lg bg-gray-100 p-2 text-gray-600 max-sm:hidden">
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
+      )}
+    </>
+  );
+  const box = `flex min-w-0 items-start justify-between gap-3 rounded-xl bg-white p-3 shadow-sm lg:p-4 lg:shadow-md ${className}`;
+
+  if (!to) return <div className={box}>{content}</div>;
+  return (
+    <Link
+      to={to}
+      className={`${box} transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
+    >
+      {content}
+    </Link>
   );
 };
 

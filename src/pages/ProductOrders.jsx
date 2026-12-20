@@ -17,9 +17,11 @@ import { format } from 'date-fns';
 import { toast } from 'react-toastify';
 import { usePagination } from '../hooks/usePagination';
 import { paginateClient, buildTablePagination } from '../utils/pagination';
+import { useUrlFilters } from '../hooks/useUrlFilters';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { formatDateTime, formatINR } from '../utils/format';
+import { REFUND_NEEDED, isRefundOwed } from '../utils/orderStatus';
 import { listState } from '../utils/listState';
 
 // Mirrors ALLOWED_TRANSITIONS in backend product_order_service.py. `paid` is
@@ -40,6 +42,10 @@ const ORDER_STATUS_OPTIONS = [
   { value: 'cancelled', label: 'Cancelled' },
 ];
 
+const FILTERS = {
+  status: (value) => value === REFUND_NEEDED || ORDER_STATUS_OPTIONS.some((o) => o.value === value),
+};
+
 const STATUS_LABELS = Object.fromEntries(ORDER_STATUS_OPTIONS.map((o) => [o.value, o.label]));
 
 // Courier events from the delivery webhook (backend delivery_webhook_service.py).
@@ -59,12 +65,6 @@ const EVENT_LABELS = {
   refunded: 'Marked refunded',
 };
 
-/** A cancelled order whose payment went through and hasn't been refunded yet. */
-const isRefundOwed = (order) => order?.status === 'cancelled' && order?.payment_status === 'completed';
-
-// Not an order status: a filter of its own in the status list.
-const REFUND_NEEDED = 'refund_needed';
-
 const SOURCE_LABELS = { admin: 'Admin', delivery_webhook: 'Courier', system: 'System' };
 
 const EMPTY_SHIPMENT = { courier_name: '', tracking_number: '', tracking_url: '' };
@@ -79,7 +79,8 @@ const describeEvent = (e) => {
 };
 
 export const ProductOrders = () => {
-  const [statusFilter, setStatusFilter] = useState('');
+  const [{ status: statusFilter }, setFilters] = useUrlFilters(FILTERS);
+  const setStatusFilter = (status) => setFilters({ status });
   const [search, setSearch] = useState('');
   const { currentPage, onPageChange, pageSize } = usePagination(statusFilter, search);
   const confirm = useConfirm();

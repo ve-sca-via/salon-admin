@@ -11,6 +11,7 @@ import { toast } from 'react-toastify';
 import { Table } from '../components/common/Table';
 import { PageHeader } from '../components/common/PageHeader';
 import { usePagination } from '../hooks/usePagination';
+import { useUrlFilters } from '../hooks/useUrlFilters';
 import { useStatusCounts } from '../hooks/useStatusCounts';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { hasChanges } from '../utils/hasChanges';
@@ -33,6 +34,8 @@ const STATUS_OPTIONS = [
   { value: 'rejected', label: 'Rejected' },
 ];
 
+const FILTERS = { status: (value) => STATUS_OPTIONS.some((option) => option.value === value) };
+
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
   return new Date(dateString).toLocaleDateString('en-IN', {
@@ -45,7 +48,8 @@ const formatDate = (dateString) => {
 };
 
 export const PartnerRequests = () => {
-  const [statusFilter, setStatusFilter] = useState('');
+  const [{ status: statusFilter }, setFilters] = useUrlFilters(FILTERS);
+  const setStatusFilter = (status) => setFilters({ status });
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const { currentPage, onPageChange, skip, pageSize } = usePagination(statusFilter, search);

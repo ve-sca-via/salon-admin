@@ -44,6 +44,7 @@ const Coupons = lazy(() => import('./pages/Coupons'));
 const Blog = lazy(() => import('./pages/Blog'));
 const BlogEditor = lazy(() => import('./pages/BlogEditor'));
 const FeatureFlags = lazy(() => import('./pages/FeatureFlags'));
+const Activity = lazy(() => import('./pages/Activity').then(module => ({ default: module.Activity })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function AppContent() {
@@ -191,6 +192,11 @@ function AppContent() {
                 <Route path="/" element={
                   <ErrorBoundary fallback="page">
                     <Dashboard />
+                  </ErrorBoundary>
+                } />
+                <Route path="/activity" element={
+                  <ErrorBoundary fallback="page">
+                    <Activity />
                   </ErrorBoundary>
                 } />
                 <Route path="/users" element={

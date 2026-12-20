@@ -9,6 +9,7 @@ import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/Badge';
 import { format } from 'date-fns';
 import { APPOINTMENT_STATUS } from '../config/constants';
+import { useUrlFilters } from '../hooks/useUrlFilters';
 import { usePagination } from '../hooks/usePagination';
 import { IST, formatINR } from '../utils/format';
 import { listState } from '../utils/listState';
@@ -16,6 +17,13 @@ import { buildEstimatedPagination } from '../utils/pagination';
 
 // Bookings are made for salon (Indian) dates, whatever time zone the admin is in.
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: IST });
+
+const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+const FILTERS = {
+  status: (value) => Object.values(APPOINTMENT_STATUS).includes(value),
+  date_from: isDate,
+  date_to: isDate,
+};
 
 const salonNameOf = (row) =>
   row.salons?.business_name ||
@@ -26,9 +34,7 @@ const salonNameOf = (row) =>
   (row.salon_id ? `Salon #${row.salon_id}` : 'N/A');
 
 export const Appointments = () => {
-  const [statusFilter, setStatusFilter] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [{ status: statusFilter, date_from: dateFrom, date_to: dateTo }, setFilters] = useUrlFilters(FILTERS);
   const { currentPage, onPageChange, page, pageSize } = usePagination(
     statusFilter,
     dateFrom,
@@ -49,11 +55,7 @@ export const Appointments = () => {
   const appointments = appointmentsData?.data || appointmentsData || [];
   const tablePagination = buildEstimatedPagination(currentPage, appointments, pageSize);
   const hasFilters = Boolean(statusFilter || dateFrom || dateTo);
-  const clearFilters = () => {
-    setStatusFilter('');
-    setDateFrom('');
-    setDateTo('');
-  };
+  const clearFilters = () => setFilters({ status: '', date_from: '', date_to: '' });
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
 
@@ -152,7 +154,7 @@ export const Appointments = () => {
             <Select
               label="Status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => setFilters({ status: e.target.value })}
               options={[
                 { value: '', label: 'All Statuses' },
                 { value: APPOINTMENT_STATUS.PENDING, label: 'Pending' },
@@ -164,18 +166,15 @@ export const Appointments = () => {
             />
           </div>
           <div className="min-w-0 md:w-44">
-            <Input type="date" label="From" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            <Input type="date" label="From" value={dateFrom} onChange={(e) => setFilters({ date_from: e.target.value })} />
           </div>
           <div className="min-w-0 md:w-44">
-            <Input type="date" label="To" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            <Input type="date" label="To" value={dateTo} onChange={(e) => setFilters({ date_to: e.target.value })} />
           </div>
           <div className="flex gap-2 max-md:col-span-2">
             <Button
               variant="outline"
-              onClick={() => {
-                setDateFrom(today());
-                setDateTo(today());
-              }}
+              onClick={() => setFilters({ date_from: today(), date_to: today() })}
             >
               Today
             </Button>

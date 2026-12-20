@@ -51,8 +51,9 @@ const steps = (...actions) => async (page) => {
  */
 const SCREENS = [
   { name: 'login', path: '/login', signedOut: true },
-  { name: 'dashboard', path: '/', content: 'main h3', mobileOnly: ['drawer'], open: {
+  { name: 'dashboard', path: '/', content: 'main li', mobileOnly: ['drawer'], open: {
     drawer: button('Open menu'), account: button(/Priyanka/) } },
+  { name: 'activity', path: '/activity', content: 'main li' },
   { name: 'pending-salons', path: '/pending-salons', content: 'tbody tr', open: {
     review: button('Review'),
     reject: steps(button('Review'), button('Reject')),

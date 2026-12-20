@@ -110,22 +110,6 @@ export const SkeletonFormField = () => {
 };
 
 /**
- * Skeleton Activity Feed Item
- */
-export const SkeletonActivityItem = () => {
-  return (
-    <div className="flex items-start gap-3 p-4 border-b border-gray-100 animate-pulse">
-      <SkeletonBase className="h-10 w-10 rounded-full flex-shrink-0" />
-      <div className="flex-1 min-w-0">
-        <SkeletonBase className="h-4 w-3/4 rounded mb-2" />
-        <SkeletonBase className="h-3 w-1/2 rounded" />
-      </div>
-      <SkeletonBase className="h-3 w-16 rounded" />
-    </div>
-  );
-};
-
-/**
  * Skeleton Card - generic content card
  */
 export const SkeletonCard = () => {

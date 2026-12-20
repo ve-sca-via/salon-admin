@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useUrlFilters } from '../hooks/useUrlFilters';
 import { usePagination } from '../hooks/usePagination';
 import { paginateClient, buildTablePagination } from '../utils/pagination';
 import { 
@@ -61,9 +62,13 @@ const statusMessage = (salon, changes) => {
   return `${done}. It stays hidden from the public site until it is also ${missing.join(' and ')}.`;
 };
 
+const FILTERS = { tab: (value) => ['needs_verification', 'needs_payment', 'inactive'].includes(value) };
+
 const Salons = () => {
   // State
-  const [activeTab, setActiveTab] = useState('all');
+  const [{ tab }, setFilters] = useUrlFilters(FILTERS);
+  const activeTab = tab || 'all';
+  const setActiveTab = (id) => setFilters({ tab: id === 'all' ? '' : id });
   const [searchQuery, setSearchQuery] = useState('');
   const { currentPage, onPageChange, pageSize } = usePagination(activeTab, searchQuery);
   const [selectedSalon, setSelectedSalon] = useState(null);

@@ -206,8 +206,10 @@ export const NAV_GROUPS = [
 export const isActivePath = (path, pathname) =>
   pathname === path || (path !== '/' && pathname.startsWith(`${path}/`));
 
-/** { group, label } for the current screen, or null when it is not in the sidebar. */
+/** { group, label } for the current screen, or null when it has no place here. */
 export const findNavItem = (pathname) => {
+  // Opened from the dashboard, so it has no sidebar entry of its own.
+  if (pathname === '/activity') return { group: 'Dashboard', label: 'Recent activity' };
   for (const group of NAV_GROUPS) {
     const item = group.items.find(({ path }) => isActivePath(path, pathname));
     if (item) return { group: group.label, label: item.label };
