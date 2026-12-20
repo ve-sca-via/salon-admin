@@ -72,6 +72,7 @@ const SCREENS = [
   { name: 'notifications', path: '/notifications', content: '[data-testid=campaign-row]', open: {
     create: button(/New notification/), test: button('Test'), schedule: button('Schedule') } },
   { name: 'blog', path: '/blog', content: 'tbody tr' },
+  { name: 'blog-new', path: '/blog/new', content: 'main input' },
   { name: 'blog-editor', path: '/blog/post-1/edit', open: { preview: click('tab', 'Preview'), seo: click('tab', /SEO/) } },
   { name: 'system-config', path: '/system-config', content: 'main h3', open: {
     menu: async (page) => page.getByTitle('More options').first().click(),

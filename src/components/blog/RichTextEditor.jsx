@@ -125,8 +125,12 @@ const RichTextEditor = ({
   // Adopt content that arrived after mount (the editor loads an existing post
   // asynchronously). Comparing against getHTML() keeps this from clobbering
   // what the author is typing on every keystroke.
+  //
+  // On a slow first render TipTap destroys the editor it just made and creates
+  // another one, so these effects can run once with the dead one. Skip it: they
+  // run again with the replacement.
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const incoming = value || '';
     const current = editor.getHTML();
     if (incoming === current) return;
@@ -135,7 +139,7 @@ const RichTextEditor = ({
   }, [editor, value]);
 
   useEffect(() => {
-    if (editor) editor.setEditable(!disabled);
+    if (editor && !editor.isDestroyed) editor.setEditable(!disabled);
   }, [editor, disabled]);
 
   // Release the object URL behind the pending image preview.
