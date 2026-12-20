@@ -19,6 +19,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../test/mswServer';
+import { answerConfirm, withConfirm } from '../test/confirm';
 import { couponApi } from '../services/api/couponApi';
 import { salonApi } from '../services/api/salonApi';
 import Coupons from './Coupons';
@@ -95,7 +96,7 @@ function renderPage() {
   });
   return render(
     <Provider store={store}>
-      <Coupons />
+      {withConfirm(<Coupons />)}
     </Provider>
   );
 }
@@ -120,14 +121,18 @@ describe('Coupons (admin)', () => {
     expect(within(row).getByText('Active')).toBeInTheDocument();
   });
 
-  it('gates the Create button on client-side validation (percentage > 100)', async () => {
+  it('shows errors only after leaving a field or trying to save, and sends nothing', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('SAVE20');
 
     await user.click(screen.getByRole('button', { name: /add coupon/i }));
     const createBtn = screen.getByRole('button', { name: /create coupon/i });
-    expect(createBtn).toBeDisabled(); // empty form
+    expect(screen.queryByText('Title is required')).toBeNull();
+
+    await user.click(createBtn);
+    expect(screen.getByText('Title is required')).toBeInTheDocument();
+    expect(screen.getByLabelText('Code *')).toHaveFocus();
 
     await user.type(screen.getByPlaceholderText('SAVE20'), 'BIGSALE');
     await user.type(screen.getByPlaceholderText('20% off services'), 'Too big');
@@ -135,7 +140,32 @@ describe('Coupons (admin)', () => {
     await user.type(screen.getAllByRole('spinbutton')[0], '150');
 
     expect(screen.getByText(/percentage cannot exceed 100/i)).toBeInTheDocument();
-    expect(createBtn).toBeDisabled();
+    await user.click(createBtn);
+    expect(screen.getByLabelText('Value (%) *')).toHaveFocus();
+    expect(requestLog).toEqual([]);
+  });
+
+  it('shows the status customers see, worked out from the dates', async () => {
+    coupons = [
+      { ...seededCoupon(), id: 'a', code: 'ENDED', valid_until: '2020-01-02T00:00:00Z' },
+      { ...seededCoupon(), id: 'b', code: 'LATER', valid_from: '2999-01-01T00:00:00Z' },
+      { ...seededCoupon(), id: 'c', code: 'OFF', valid_until: '2020-01-02T00:00:00Z', is_active: false },
+    ];
+    renderPage();
+    const statusOf = async (code) => within((await screen.findByText(code)).closest('tr'));
+    expect((await statusOf('ENDED')).getByText('Expired')).toBeInTheDocument();
+    expect((await statusOf('LATER')).getByText('Scheduled')).toBeInTheDocument();
+    expect((await statusOf('OFF')).getByText('Inactive')).toBeInTheDocument();
+  });
+
+  it('splits a long list into pages', async () => {
+    const user = userEvent.setup();
+    coupons = Array.from({ length: 25 }, (_, i) => ({ ...seededCoupon(), id: `c${i}`, code: `CODE${i}` }));
+    renderPage();
+    await screen.findByText('CODE0');
+    expect(screen.queryByText('CODE12')).toBeNull();
+    await user.click(screen.getAllByRole('button', { name: 'Next' })[0]);
+    expect(screen.getByText('CODE12')).toBeInTheDocument();
   });
 
   it('creates a coupon (POST) with an uppercased code and shows the new row', async () => {
@@ -187,11 +217,12 @@ describe('Coupons (admin)', () => {
 
   it('deactivates a coupon via DELETE after confirmation', async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderPage();
     await screen.findByText('SAVE20');
 
-    await user.click(screen.getByRole('button', { name: /deactivate/i }));
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Deactivate coupon');
 
     await waitFor(() => {
       const del = requestLog.find((r) => r.method === 'DELETE');
@@ -204,6 +235,50 @@ describe('Coupons (admin)', () => {
       const row = screen.getByText('SAVE20').closest('tr');
       expect(within(row).getByText('Inactive')).toBeInTheDocument();
     });
+  });
+
+  it('turns an inactive coupon back on from the menu, without asking', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('SAVE20');
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Deactivate coupon');
+    await screen.findByText('Inactive', { selector: 'tr *' });
+
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Activate' }));
+    await waitFor(() => {
+      const patch = requestLog.find((r) => r.method === 'PATCH');
+      expect(patch?.body).toEqual({ is_active: true });
+    });
+  });
+
+  it('sends nothing when the deactivation is cancelled', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('SAVE20');
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Cancel');
+    expect(requestLog).toEqual([]);
+  });
+
+  it('also asks when a coupon is switched off in the edit form', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('SAVE20');
+    await user.click(screen.getByRole('button', { name: /^edit$/i }));
+    await user.click(screen.getByRole('checkbox', { name: 'Active' }));
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Cancel');
+    expect(requestLog).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Deactivate coupon');
+    await waitFor(() => expect(requestLog).toHaveLength(1));
+    expect(requestLog[0].body.is_active).toBe(false);
   });
 
   it('locks the code field when editing an existing coupon', async () => {

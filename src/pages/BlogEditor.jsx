@@ -13,7 +13,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { flushSync } from 'react-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   useGetBlogPostByIdQuery,
   useGetBlogTagsQuery,
@@ -26,10 +27,14 @@ import SerpPreview from '../components/blog/SerpPreview';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input, Textarea } from '../components/common/FormElements';
-import { Badge } from '../components/common/Badge';
-import { describeStatus } from '../utils/blogStatus';
+import { StatusBadge } from '../components/common/Badge';
+import { blogStatus } from '../utils/blogStatus';
 import { isEmptyHtml, readingMinutes, slugify, stripHtml } from '../utils/blogContent';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDateTime } from '../utils/format';
 import { toast } from 'react-toastify';
+import { useConfirm } from '../hooks/useConfirm';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import '../components/blog/prose.css';
 
 // Mirrors the caps in app/schemas/request/blog.py — the API rejects anything
@@ -97,6 +102,7 @@ const BlogEditor = () => {
   const [updatePost, { isLoading: isUpdating }] = useUpdateBlogPostMutation();
   const [uploadImage] = useUploadBlogImageMutation();
 
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState('write');
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [tagInput, setTagInput] = useState('');
@@ -104,6 +110,7 @@ const BlogEditor = () => {
   const [lastSavedAt, setLastSavedAt] = useState(null);
   const [isAutosaving, setIsAutosaving] = useState(false);
   const coverInputRef = useRef(null);
+  const publishAtRef = useRef(null);
 
   // Snapshot of the last persisted form, used for the dirty check that drives
   // autosave and the leave-page guard.
@@ -156,7 +163,7 @@ const BlogEditor = () => {
   };
 
   // ---- Derived display values ----
-  const statusInfo = describeStatus({ status: form.status, published_at: localInputToIso(form.published_at) });
+  const displayStatus = blogStatus({ status: form.status, published_at: localInputToIso(form.published_at) });
   const effectiveReadTime = useMemo(() => readingMinutes(form.content), [form.content]);
   const knownTags = tagsData?.tags || [];
   const tagSuggestions = knownTags.filter((t) => !form.tags.includes(t)).slice(0, 12);
@@ -294,9 +301,8 @@ const BlogEditor = () => {
 
         return saved;
       } catch (error) {
-        const message = error?.data?.detail || error?.data?.message || 'Failed to save post';
         // A failed autosave still has to be visible, or work is lost silently.
-        toast.error(typeof message === 'string' ? message : 'Failed to save post');
+        toast.error(getApiErrorMessage(error, 'Failed to save post'));
         return null;
       }
     },
@@ -320,16 +326,7 @@ const BlogEditor = () => {
     return () => clearTimeout(timer);
   }, [form, isNew, isDirty, isSaving]);
 
-  // ---- Leave-page guard ----
-  useEffect(() => {
-    if (!isDirty) return undefined;
-    const handler = (e) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [isDirty]);
+  useUnsavedChanges(isDirty);
 
   // =====================================================
   // PUBLISH ACTIONS
@@ -338,33 +335,46 @@ const BlogEditor = () => {
     // Only destructive once the old URL is out in the world.
     if (!wasPublished.current) return true;
     if (post && form.slug.trim() === post.slug) return true;
-    return window.confirm(
-      `Changing the slug changes the article's URL.\n\n` +
-        `Old: /blog/${post?.slug}\nNew: /blog/${form.slug.trim()}\n\n` +
-        `Search engines have the old URL indexed and it will start returning 404. Continue?`
-    );
+    return confirm({
+      title: "Change this article's URL?",
+      message: 'Search engines have the old URL indexed. It will start returning 404.',
+      details: [`Old: /blog/${post?.slug}`, `New: /blog/${form.slug.trim()}`],
+      confirmLabel: 'Change URL',
+      tone: 'danger',
+    });
   };
 
   const handleSaveDraft = async () => {
-    if (!confirmSlugChange()) return;
+    if (!(await confirmSlugChange())) return;
     await save('draft');
   };
 
   const handleSaveChanges = async () => {
-    if (!confirmSlugChange()) return;
+    if (!(await confirmSlugChange())) return;
     await save(form.status);
   };
 
   const handlePublishNow = async () => {
-    if (!confirmSlugChange()) return;
-    if (seoWarnings.length) {
-      const proceed = window.confirm(
-        `This post is publishable but has SEO gaps:\n\n• ${seoWarnings.join('\n• ')}\n\nPublish anyway?`
-      );
-      if (!proceed) {
-        setActiveTab('seo');
-        return;
-      }
+    // Ask nothing about a post that cannot be published yet.
+    const problems = validate('published');
+    if (problems.length) {
+      problems.forEach((p) => toast.error(p));
+      return;
+    }
+    if (!(await confirmSlugChange())) return;
+    const hasGaps = seoWarnings.length > 0;
+    const proceed = await confirm({
+      title: hasGaps ? 'Publish with SEO gaps?' : 'Publish this post now?',
+      message: hasGaps
+        ? 'This post will be live on the public site straight away, but these are missing:'
+        : `"${form.title.trim()}" will be live on the public site straight away.`,
+      details: seoWarnings,
+      confirmLabel: hasGaps ? 'Publish anyway' : 'Publish post',
+      cancelLabel: hasGaps ? 'Fix SEO first' : 'Cancel',
+    });
+    if (!proceed) {
+      if (hasGaps) setActiveTab('seo');
+      return;
     }
     const saved = await save('published', { publishedAt: new Date().toISOString() });
     if (saved) toast.success('Post is live');
@@ -373,6 +383,8 @@ const BlogEditor = () => {
   const handleSchedule = async () => {
     if (!form.published_at) {
       toast.error('Pick a date and time to schedule for');
+      flushSync(() => setActiveTab('seo'));
+      publishAtRef.current?.focus();
       return;
     }
     const when = new Date(form.published_at);
@@ -380,13 +392,19 @@ const BlogEditor = () => {
       toast.error('Scheduled time must be in the future — use Publish now instead');
       return;
     }
-    if (!confirmSlugChange()) return;
+    if (!(await confirmSlugChange())) return;
     const saved = await save('published', { publishedAt: when.toISOString() });
-    if (saved) toast.success(`Scheduled for ${when.toLocaleString()}`);
+    if (saved) toast.success(`Scheduled for ${formatDateTime(when)}`);
   };
 
   const handleUnpublish = async () => {
-    if (!window.confirm('Move this post back to draft? It will disappear from the site.')) return;
+    const confirmed = await confirm({
+      title: 'Move this post back to draft?',
+      message: 'It will disappear from the public site. You can publish it again later.',
+      confirmLabel: 'Move to draft',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     const saved = await save('draft');
     if (saved) toast.info('Post moved to draft');
   };
@@ -483,7 +501,7 @@ const BlogEditor = () => {
     return (
       <div className="py-16 text-center space-y-4">
         <p className="text-gray-600">This post could not be loaded.</p>
-        <Button variant="outline" onClick={() => navigate('/blog')}>Back to Blog</Button>
+        <Link to="/blog" className="inline-block p-2 text-blue-600 hover:underline">Back to Blog</Link>
       </div>
     );
   }
@@ -498,22 +516,22 @@ const BlogEditor = () => {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* ---- Header ---- */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
-        <div className="min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate('/blog')}
-            className="text-sm text-gray-500 hover:text-gray-700"
+    <div className="space-y-4 max-lg:pb-20 lg:space-y-6">
+      {/* ---- Header ---- Stays at the top on desktop. On a phone only its
+          buttons stay, in a bar along the bottom. */}
+      <div className="flex items-center justify-between gap-3 lg:sticky lg:-top-6 lg:z-20 lg:border-b lg:border-gray-200 lg:bg-[#f5f8fe] lg:py-2">
+        <div className="min-w-0 max-w-full">
+          <Link
+            to="/blog"
+            className="inline-flex items-center text-sm text-gray-500 hover:text-gray-700 max-lg:min-h-9"
           >
             ← Back to Blog
-          </button>
-          <h1 className="text-2xl font-bold text-gray-900 truncate">
+          </Link>
+          <h1 className="text-xl lg:text-2xl font-bold text-gray-900 max-lg:line-clamp-2 lg:truncate">
             {form.title || (isNew ? 'New post' : 'Untitled post')}
           </h1>
-          <div className="mt-1 flex items-center gap-3 text-sm">
-            <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
+            <StatusBadge status={displayStatus} />
             <span className="text-gray-500">{effectiveReadTime} min read</span>
             <span className="text-gray-400">
               {isAutosaving
@@ -528,7 +546,7 @@ const BlogEditor = () => {
         </div>
 
         {/* ---- Publish controls ---- */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-gray-200 max-lg:bg-white max-lg:p-3 max-lg:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-lg:*:flex-1 max-lg:*:whitespace-nowrap max-lg:*:px-2 max-lg:*:text-sm">
           {form.status === 'draft' ? (
             <>
               <Button variant="outline" onClick={handleSaveDraft} disabled={isSaving}>
@@ -546,7 +564,7 @@ const BlogEditor = () => {
               <Button variant="outline" onClick={handleUnpublish} disabled={isSaving}>
                 Move to draft
               </Button>
-              {statusInfo.label === 'Scheduled' && (
+              {displayStatus === 'scheduled' && (
                 <Button variant="secondary" onClick={handlePublishNow} disabled={isSaving}>
                   Publish now
                 </Button>
@@ -561,7 +579,7 @@ const BlogEditor = () => {
 
       {/* ---- Tabs ---- */}
       <div className="border-b border-gray-200">
-        <nav className="flex gap-6" role="tablist">
+        <nav className="flex gap-4 lg:gap-6" role="tablist">
           {TABS.map((tab) => (
             <button
               key={tab.id}
@@ -569,7 +587,7 @@ const BlogEditor = () => {
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
+              className={`pb-3 max-lg:px-2 max-lg:pt-2 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === tab.id
                   ? 'border-blue-600 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -623,7 +641,7 @@ const BlogEditor = () => {
               </p>
 
               {form.faqs.map((faq, index) => (
-                <div key={index} className="space-y-3 rounded-lg border border-gray-200 p-4">
+                <div key={index} className="space-y-3 rounded-lg border border-gray-200 p-3 lg:p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-gray-400">FAQ #{index + 1}</span>
                     <div className="flex gap-1">
@@ -632,7 +650,7 @@ const BlogEditor = () => {
                         onClick={() => moveFaq(index, -1)}
                         disabled={index === 0}
                         aria-label="Move FAQ up"
-                        className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
+                        className="rounded border border-gray-300 px-2 py-1 max-lg:min-h-9 max-lg:min-w-9 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
                       >
                         ↑
                       </button>
@@ -641,7 +659,7 @@ const BlogEditor = () => {
                         onClick={() => moveFaq(index, 1)}
                         disabled={index === form.faqs.length - 1}
                         aria-label="Move FAQ down"
-                        className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
+                        className="rounded border border-gray-300 px-2 py-1 max-lg:min-h-9 max-lg:min-w-9 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
                       >
                         ↓
                       </button>
@@ -649,7 +667,7 @@ const BlogEditor = () => {
                         type="button"
                         onClick={() => removeFaq(index)}
                         aria-label="Remove FAQ"
-                        className="rounded border border-red-300 px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                        className="rounded border border-red-300 px-2 py-1 max-lg:min-h-9 text-xs text-red-600 hover:bg-red-50"
                       >
                         Remove
                       </button>
@@ -689,20 +707,20 @@ const BlogEditor = () => {
       {/* ================= PREVIEW ================= */}
       {activeTab === 'preview' && (
         <Card>
-          <div className="max-w-3xl mx-auto py-4">
+          <div className="max-w-3xl mx-auto wrap-anywhere lg:py-4">
             {form.cover_image_url && (
               <img
                 src={form.cover_image_url}
                 alt={form.cover_image_alt || ''}
-                className="w-full rounded-lg mb-8 object-cover max-h-96"
+                className="w-full rounded-lg mb-4 lg:mb-8 object-cover max-h-96"
               />
             )}
 
-            <h1 className="text-4xl leading-tight text-gray-900 font-[Marcellus,Georgia,serif]">
+            <h1 className="text-2xl lg:text-4xl leading-tight text-gray-900 font-[Marcellus,Georgia,serif]">
               {form.title || 'Untitled post'}
             </h1>
 
-            <div className="mt-3 mb-8 flex flex-wrap items-center gap-3 text-sm text-gray-500">
+            <div className="mt-3 mb-5 lg:mb-8 flex flex-wrap items-center gap-3 text-sm text-gray-500">
               {form.author_name && <span>By {form.author_name}</span>}
               <span>{effectiveReadTime} min read</span>
               {form.tags.map((tag) => (
@@ -747,9 +765,9 @@ const BlogEditor = () => {
 
       {/* ================= SEO ================= */}
       {activeTab === 'seo' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
           {/* --- Left: fields --- */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-4 lg:space-y-6">
             <Card title="Search appearance">
               <div className="space-y-4">
                 <div>
@@ -886,7 +904,7 @@ const BlogEditor = () => {
                           type="button"
                           onClick={() => removeTag(tag)}
                           aria-label={`Remove tag ${tag}`}
-                          className="hover:text-blue-950"
+                          className="max-lg:h-8 max-lg:w-8 max-lg:-my-1 max-lg:-mr-2 hover:text-blue-950"
                         >
                           ×
                         </button>
@@ -909,7 +927,7 @@ const BlogEditor = () => {
                           key={tag}
                           type="button"
                           onClick={() => addTag(tag)}
-                          className="px-2 py-0.5 text-xs rounded-full border border-gray-300 text-gray-600 hover:bg-gray-100"
+                          className="px-2 py-0.5 max-lg:min-h-8 max-lg:px-3 text-xs rounded-full border border-gray-300 text-gray-600 hover:bg-gray-100"
                         >
                           + {tag}
                         </button>
@@ -930,6 +948,7 @@ const BlogEditor = () => {
             <Card title="Publish date">
               <div className="space-y-2">
                 <Input
+                  ref={publishAtRef}
                   type="datetime-local"
                   label="Publish at"
                   value={form.published_at}
@@ -944,7 +963,7 @@ const BlogEditor = () => {
           </div>
 
           {/* --- Right: preview + checks --- */}
-          <div className="space-y-6">
+          <div className="space-y-4 lg:space-y-6">
             <SerpPreview
               title={form.title}
               metaTitle={form.meta_title}

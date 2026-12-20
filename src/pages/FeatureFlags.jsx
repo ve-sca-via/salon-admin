@@ -23,45 +23,65 @@ import {
   useUpdateFeatureStatusMutation,
 } from '../services/api/featureApi';
 import { Card } from '../components/common/Card';
-import { Badge } from '../components/common/Badge';
+import { ErrorState } from '../components/common/ErrorState';
+import { PageHeader } from '../components/common/PageHeader';
+import { StatusBadge } from '../components/common/Badge';
 import { PageLoader } from '../components/common/LoadingSpinner';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDate } from '../utils/format';
 
 const STATUSES = [
   {
     value: 'internal',
     label: 'Internal',
-    variant: 'warning',
     help: 'Staff only. Hidden from the client, API returns 404.',
   },
   {
     value: 'enabled',
     label: 'Enabled',
-    variant: 'success',
     help: 'Live for the client. Use once they have paid.',
   },
   {
     value: 'disabled',
     label: 'Disabled',
-    variant: 'danger',
     help: 'Off for everyone, staff included. Kill switch.',
   },
 ];
 
-const statusMeta = (value) =>
-  STATUSES.find((s) => s.value === value) || {
-    label: value,
-    variant: 'default',
-    help: '',
-  };
+const statusLabel = (value) => STATUSES.find((s) => s.value === value)?.label || value;
 
-const formatDate = (iso) => {
-  if (!iso) return null;
-  const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toLocaleDateString();
+/** What to ask before a change; null when nobody loses or gains anything visible. */
+const confirmationFor = (feature, nextStatus) => {
+  if (nextStatus === 'enabled') {
+    return {
+      title: `Enable ${feature.name}?`,
+      message: `${feature.name} becomes visible to the client straight away.`,
+      confirmLabel: 'Enable feature',
+    };
+  }
+  if (nextStatus === 'disabled') {
+    return {
+      title: `Disable ${feature.name}?`,
+      message: `${feature.name} is switched off for everyone, staff included.`,
+      confirmLabel: 'Disable feature',
+      tone: 'danger',
+    };
+  }
+  if (feature.status === 'enabled') {
+    return {
+      title: `Make ${feature.name} internal?`,
+      message: `The client loses access to ${feature.name} straight away. Staff can still use it.`,
+      confirmLabel: 'Remove client access',
+      tone: 'danger',
+    };
+  }
+  return null;
 };
 
 const FeatureFlags = () => {
-  const { data, isLoading, isError } = useGetAllFeaturesQuery();
+  const confirm = useConfirm();
+  const { data, isLoading, error, refetch } = useGetAllFeaturesQuery();
   const [updateStatus] = useUpdateFeatureStatusMutation();
 
   // Track the key being written so only that row's controls disable.
@@ -71,13 +91,15 @@ const FeatureFlags = () => {
 
   const handleChange = async (feature, nextStatus) => {
     if (feature.status === nextStatus) return;
+    const question = confirmationFor(feature, nextStatus);
+    if (question && !(await confirm(question))) return;
 
     setPendingKey(feature.key);
     try {
       await updateStatus({ key: feature.key, status: nextStatus }).unwrap();
-      toast.success(`${feature.name} is now ${statusMeta(nextStatus).label.toLowerCase()}`);
+      toast.success(`${feature.name} is now ${statusLabel(nextStatus).toLowerCase()}`);
     } catch (err) {
-      toast.error(err?.data?.detail || 'Failed to update feature');
+      toast.error(getApiErrorMessage(err, 'Failed to update feature'));
     } finally {
       setPendingKey(null);
     }
@@ -85,33 +107,31 @@ const FeatureFlags = () => {
 
   if (isLoading) return <PageLoader />;
 
-  if (isError) {
+  if (error && !data) {
     return (
       <Card title="Feature Flags">
-        <p className="text-sm text-gray-600">
-          Could not load the feature registry. This page is available to internal
-          staff accounts only.
-        </p>
+        <ErrorState
+          message="Couldn't load the feature flags"
+          detail={`${getApiErrorMessage(error)} This page is only for internal staff accounts.`}
+          onRetry={refetch}
+        />
       </Card>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Feature Flags</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Controls which features the client&apos;s admin panel exposes. Changes
-          apply immediately.
-        </p>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Feature Flags"
+        subtitle="Controls which features the client's admin panel exposes. Changes apply immediately."
+      />
 
       {/* Legend — the three statuses are not self-explanatory from the labels. */}
       <Card>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
           {STATUSES.map((s) => (
             <div key={s.value} className="flex items-start gap-2">
-              <Badge variant={s.variant} size="sm">{s.label}</Badge>
+              <StatusBadge status={s.value} size="sm" />
               <p className="text-xs text-gray-600 flex-1">{s.help}</p>
             </div>
           ))}
@@ -129,21 +149,20 @@ const FeatureFlags = () => {
       ) : (
         <div className="space-y-4">
           {features.map((feature) => {
-            const meta = statusMeta(feature.status);
             const isPending = pendingKey === feature.key;
-            const enabledOn = formatDate(feature.enabled_at);
+            const enabledOn = feature.enabled_at && formatDate(feature.enabled_at);
 
             return (
               <Card key={feature.key}>
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-3 lg:gap-4 lg:flex-row lg:items-center lg:justify-between">
                   {/* Identity */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-base font-semibold text-gray-900">
                         {feature.name}
                       </h3>
-                      <Badge variant={meta.variant} size="sm">{meta.label}</Badge>
-                      <code className="text-xs text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
+                      <StatusBadge status={feature.status} size="sm" />
+                      <code className="text-xs text-gray-500 break-all bg-gray-100 px-1.5 py-0.5 rounded">
                         {feature.key}
                       </code>
                     </div>
@@ -163,7 +182,7 @@ const FeatureFlags = () => {
 
                   {/* Segmented status control */}
                   <div
-                    className="inline-flex rounded-lg border border-gray-300 overflow-hidden shrink-0 self-start"
+                    className="flex w-full rounded-lg border border-gray-300 overflow-hidden shrink-0 lg:w-auto lg:self-start"
                     role="group"
                     aria-label={`Status for ${feature.name}`}
                   >
@@ -178,7 +197,7 @@ const FeatureFlags = () => {
                           aria-pressed={active}
                           title={s.help}
                           className={[
-                            'px-4 py-2 text-sm font-medium transition-colors',
+                            'flex-1 px-2 py-2 max-lg:min-h-11 text-sm font-medium whitespace-nowrap transition-colors lg:px-4',
                             'border-r border-gray-300 last:border-r-0',
                             'disabled:opacity-50 disabled:cursor-not-allowed',
                             active

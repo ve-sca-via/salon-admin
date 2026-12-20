@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, Trash2 } from 'lucide-react';
 import {
   useGetAllBannersQuery,
   useCreateBannerMutation,
@@ -19,11 +20,17 @@ import {
   useUploadBannerImageMutation,
 } from '../services/api/bannerApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/FormElements';
-import { Modal } from '../components/common/Modal';
-import { Badge } from '../components/common/Badge';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
+import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
+import { ErrorState } from '../components/common/ErrorState';
+import { StatusBadge } from '../components/common/Badge';
 import { toast } from 'react-toastify';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { hasChanges } from '../utils/hasChanges';
 
 const EMPTY_FORM = {
   title: '',
@@ -32,12 +39,25 @@ const EMPTY_FORM = {
   is_active: true,
 };
 
+const formOf = (banner) =>
+  banner
+    ? {
+        title: banner.title || '',
+        image_url: banner.image_url || '',
+        link_url: banner.link_url || '',
+        is_active: banner.is_active ?? true,
+      }
+    : EMPTY_FORM;
+
+const nameOf = (banner) => (banner.title ? `"${banner.title}"` : 'this untitled banner');
+
 const Banners = () => {
-  const { data, isLoading } = useGetAllBannersQuery();
+  const confirm = useConfirm();
+  const { data, isLoading, error, refetch } = useGetAllBannersQuery();
   const [createBanner, { isLoading: isCreating }] = useCreateBannerMutation();
   const [updateBanner, { isLoading: isUpdating }] = useUpdateBannerMutation();
   const [reorderBanners, { isLoading: isReordering }] = useReorderBannersMutation();
-  const [deleteBanner] = useDeleteBannerMutation();
+  const [deleteBanner, { isLoading: isDeleting }] = useDeleteBannerMutation();
   const [uploadImage] = useUploadBannerImageMutation();
 
   const banners = data?.banners || [];
@@ -72,12 +92,7 @@ const Banners = () => {
 
   const openEdit = (banner) => {
     setSelected(banner);
-    setForm({
-      title: banner.title || '',
-      image_url: banner.image_url || '',
-      link_url: banner.link_url || '',
-      is_active: banner.is_active ?? true,
-    });
+    setForm(formOf(banner));
     setPendingFile(null);
     setIsModalOpen(true);
   };
@@ -107,12 +122,21 @@ const Banners = () => {
   const previewSrc = pendingFile?.previewUrl || form.image_url || '';
   const isFormValid = Boolean(previewSrc); // an image (existing or pending) is required
 
+  const confirmHide = (banner) =>
+    confirm({
+      title: 'Hide banner?',
+      message: `Customers will no longer see ${nameOf(banner)} on the app's home screen. You can show it again at any time.`,
+      confirmLabel: 'Hide banner',
+      tone: 'danger',
+    });
+
   // ---- Save (create or update) ----
   const handleSave = async () => {
     if (!isFormValid) {
       toast.error('A banner image is required');
       return;
     }
+    if (selected?.is_active && !form.is_active && !(await confirmHide(selected))) return;
     try {
       // Upload the pending file first (if any) to get a Cloudinary URL.
       let imageUrl = form.image_url;
@@ -150,30 +174,35 @@ const Banners = () => {
       closeModal();
     } catch (error) {
       setIsUploading(false);
-      const msg = error?.data?.detail || error?.data?.message || error?.message || 'Failed to save banner';
-      toast.error(msg);
+      toast.error(getApiErrorMessage(error, 'Failed to save banner'));
     }
   };
 
   // ---- Toggle active ----
   const handleToggleActive = async (banner) => {
+    if (banner.is_active && !(await confirmHide(banner))) return;
     try {
       await updateBanner({ bannerId: banner.id, data: { is_active: !banner.is_active } }).unwrap();
-      toast.success(banner.is_active ? 'Banner deactivated' : 'Banner activated');
-    } catch {
-      toast.error('Failed to toggle banner status');
+      toast.success(banner.is_active ? 'Banner hidden' : 'Banner is showing in the app');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to update the banner'));
     }
   };
 
   // ---- Delete ----
   const handleDelete = async (banner) => {
-    if (!window.confirm(`Delete this banner${banner.title ? ` ("${banner.title}")` : ''}? It will be removed from the app.`)) return;
+    const confirmed = await confirm({
+      title: 'Delete banner?',
+      message: `This deletes ${nameOf(banner)} and removes it from the app. To only take it off the home screen for now, hide it instead.`,
+      confirmLabel: 'Delete banner',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await deleteBanner({ bannerId: banner.id }).unwrap();
       toast.success('Banner deleted');
     } catch (error) {
-      const msg = error?.data?.detail || error?.data?.message || 'Failed to delete banner';
-      toast.error(msg);
+      toast.error(getApiErrorMessage(error, 'Failed to delete banner'));
     }
   };
 
@@ -190,8 +219,8 @@ const Banners = () => {
     const orders = reordered.map((b, i) => ({ id: b.id, sort_order: i }));
     try {
       await reorderBanners(orders).unwrap();
-    } catch {
-      toast.error('Failed to reorder banners');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to reorder banners'));
     }
   };
 
@@ -199,23 +228,19 @@ const Banners = () => {
   // RENDER
   // =====================================================
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Home Banners</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Manage the app home-screen carousel ({banners.length} banner{banners.length !== 1 ? 's' : ''}).
-            Order here is the order shown in the app.
-          </p>
-        </div>
-        <Button variant="primary" onClick={openCreate}>+ Add Banner</Button>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Home Banners"
+        subtitle={`Manage the app home-screen carousel${data ? ` (${banners.length} banner${banners.length !== 1 ? 's' : ''})` : ''}. Order here is the order shown in the app.`}
+        actions={<Button variant="primary" onClick={openCreate}>+ Add Banner</Button>}
+      />
 
       {/* List */}
       <Card>
         {isLoading ? (
           <div className="p-8 text-center text-gray-500">Loading banners…</div>
+        ) : error && !data ? (
+          <ErrorState detail={getApiErrorMessage(error)} onRetry={refetch} />
         ) : banners.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-gray-500">No banners yet.</p>
@@ -224,14 +249,15 @@ const Banners = () => {
         ) : (
           <ul className="divide-y divide-gray-100">
             {banners.map((banner, index) => (
-              <li key={banner.id} className="flex items-center gap-4 p-4">
+              <li key={banner.id} className="flex items-center gap-x-3 py-3 first:pt-0 last:pb-0 lg:gap-4 lg:p-4">
                 {/* Order controls */}
                 <div className="flex flex-col gap-1">
                   <button
                     type="button"
                     onClick={() => move(index, -1)}
                     disabled={index === 0 || isReordering}
-                    className="w-7 h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                    className="w-9 h-9 lg:w-7 lg:h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                    aria-label={`Move ${banner.title || 'untitled banner'} up`}
                     title="Move up"
                   >
                     ▲
@@ -240,7 +266,8 @@ const Banners = () => {
                     type="button"
                     onClick={() => move(index, 1)}
                     disabled={index === banners.length - 1 || isReordering}
-                    className="w-7 h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                    className="w-9 h-9 lg:w-7 lg:h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                    aria-label={`Move ${banner.title || 'untitled banner'} down`}
                     title="Move down"
                   >
                     ▼
@@ -248,10 +275,10 @@ const Banners = () => {
                 </div>
 
                 {/* Position */}
-                <span className="text-xs font-semibold text-gray-400 w-5 text-center">{index + 1}</span>
+                <span className="text-xs font-semibold text-gray-400 w-5 text-center max-lg:hidden">{index + 1}</span>
 
                 {/* Thumbnail */}
-                <div className="w-32 h-16 rounded-lg border overflow-hidden flex-shrink-0 bg-gray-50">
+                <div className="w-20 h-14 sm:w-24 sm:h-16 lg:w-32 rounded-lg border overflow-hidden flex-shrink-0 bg-gray-50">
                   {banner.image_url ? (
                     <img src={banner.image_url} alt={banner.title || 'Banner'} className="w-full h-full object-cover" />
                   ) : (
@@ -261,22 +288,34 @@ const Banners = () => {
 
                 {/* Meta */}
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium text-gray-900 truncate">{banner.title || <span className="text-gray-400 italic">Untitled</span>}</div>
+                  <div className="font-medium text-gray-900 line-clamp-2 lg:truncate">{banner.title || <span className="text-gray-400 italic">Untitled</span>}</div>
                   {banner.link_url && (
                     <div className="text-xs text-blue-600 truncate mt-0.5" title={banner.link_url}>{banner.link_url}</div>
                   )}
                   <div className="mt-1">
-                    <Badge variant={banner.is_active ? 'success' : 'warning'}>{banner.is_active ? 'Active' : 'Inactive'}</Badge>
+                    <StatusBadge status={banner.is_active ? 'active' : 'inactive'} label={banner.is_active ? 'Showing' : 'Hidden'} />
                   </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap gap-1.5 justify-end">
+                <div className="flex shrink-0 items-center gap-1 max-sm:flex-col-reverse">
                   <Button size="sm" variant="outline" onClick={() => openEdit(banner)}>Edit</Button>
-                  <Button size="sm" variant={banner.is_active ? 'warning' : 'success'} onClick={() => handleToggleActive(banner)}>
-                    {banner.is_active ? 'Deactivate' : 'Activate'}
-                  </Button>
-                  <Button size="sm" variant="danger" onClick={() => handleDelete(banner)}>Delete</Button>
+                  <Dropdown trigger={<DropdownTrigger label={`Actions for ${banner.title || 'untitled banner'}`} />}>
+                    <DropdownItem
+                      icon={banner.is_active ? EyeOff : Eye}
+                      label={banner.is_active ? 'Hide' : 'Show'}
+                      onClick={() => handleToggleActive(banner)}
+                      disabled={isUpdating}
+                    />
+                    <DropdownDivider />
+                    <DropdownItem
+                      icon={Trash2}
+                      label="Delete"
+                      variant="error"
+                      onClick={() => handleDelete(banner)}
+                      disabled={isDeleting}
+                    />
+                  </Dropdown>
                 </div>
               </li>
             ))}
@@ -290,9 +329,11 @@ const Banners = () => {
         onClose={closeModal}
         title={selected ? 'Edit Banner' : 'Add New Banner'}
         size="md"
+        isDirty={Boolean(pendingFile) || hasChanges(form, formOf(selected))}
+        isBusy={isCreating || isUpdating || isUploading}
         footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" disabled={isUploading} onClick={closeModal}>Cancel</Button>
+          <div className="form-actions">
+            <ModalCloseButton />
             <Button variant="primary" onClick={handleSave} disabled={!isFormValid || isCreating || isUpdating || isUploading}>
               {isUploading ? 'Uploading…' : (isCreating || isUpdating) ? 'Saving…' : selected ? 'Save Changes' : 'Create Banner'}
             </Button>
@@ -321,7 +362,7 @@ const Banners = () => {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              className="inline-flex items-center gap-2 px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-600 hover:border-orange-400 hover:text-orange-600 transition-colors disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-2 px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-600 hover:border-orange-400 hover:text-orange-600 transition-colors disabled:opacity-50"
             >
               {previewSrc ? 'Change image' : 'Select image'}
             </button>
@@ -342,7 +383,7 @@ const Banners = () => {
             value={form.link_url}
             onChange={(e) => updateField('link_url', e.target.value)}
             placeholder="https://… or an in-app deep link"
-            helperText="Where the banner takes the user when tapped"
+            help="Where the banner takes the user when tapped"
           />
 
           {/* Active */}

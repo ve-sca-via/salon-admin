@@ -1,7 +1,10 @@
 import { formatDistanceToNow } from 'date-fns';
+import { formatINR } from '../../utils/format';
+import { ErrorState } from './ErrorState';
+import { getApiErrorMessage } from '../../utils/apiErrorMessage';
 
-/** Activity actions hidden from the admin dashboard recent-activity feed */
-const HIDDEN_DASHBOARD_ACTIONS = new Set(['phone_login', 'email_login']);
+/** Sign-ins: so many of them that they would bury everything else. */
+const HIDDEN_ACTIONS = new Set(['phone_login', 'email_login']);
 
 /**
  * Activity icon based on action type
@@ -151,7 +154,7 @@ const getActivityDescription = (activity) => {
       return `Updated system config: ${activity.entity_id || 'setting'}`;
     
     case 'payment_confirmed':
-      return `Payment confirmed: ₹${details?.amount || 0}`;
+      return `Payment confirmed: ${formatINR(details?.amount || 0)}`;
     
     case 'rm_assigned':
       return `Assigned RM ${details?.rm_name || 'Unknown'} to ${details?.salon_name || 'salon'}`;
@@ -211,42 +214,36 @@ const getActivityDescription = (activity) => {
 /**
  * Activity Feed Item Component
  */
-export const ActivityItem = ({ activity }) => {
+const ActivityItem = ({ activity }) => {
   const userName = activity.profiles?.full_name || activity.profiles?.email || 'System';
   const timeAgo = formatDistanceToNow(new Date(activity.created_at), { addSuffix: true });
   const description = getActivityDescription(activity);
 
   return (
-    <div className="flex items-start space-x-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+    <li className="flex items-start gap-3 py-2.5">
       <div className="flex-shrink-0 mt-1">
         <ActivityIcon action={activity.action} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-gray-900 truncate">
+        <p className="text-sm text-gray-900 wrap-anywhere">
           {description}
         </p>
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="mt-0.5 text-xs text-gray-500 wrap-anywhere">
           {userName} • {timeAgo}
         </p>
       </div>
-    </div>
+    </li>
   );
 };
 
-/**
- * Activity Feed Component
- */
-export const ActivityFeed = ({ activities, isLoading, error }) => {
-  const visibleActivities = (activities || []).filter(
-    (activity) => !HIDDEN_DASHBOARD_ACTIONS.has(activity.action)
-  );
+/** Rows of recent activity, newest first. `limit` shows only the first few. */
+export const ActivityFeed = ({ activities, isLoading, error, onRetry, limit }) => {
+  const visibleActivities = (activities || [])
+    .filter((activity) => !HIDDEN_ACTIONS.has(activity.action))
+    .slice(0, limit);
 
   if (error) {
-    return (
-      <div className="text-center py-8 text-red-600">
-        <p>Failed to load activity logs</p>
-      </div>
-    );
+    return <ErrorState detail={getApiErrorMessage(error)} onRetry={onRetry} />;
   }
 
   if (isLoading && !visibleActivities.length) {
@@ -277,10 +274,10 @@ export const ActivityFeed = ({ activities, isLoading, error }) => {
   }
 
   return (
-    <div className="space-y-3 max-h-[400px] overflow-y-auto">
+    <ul className="-my-1 divide-y divide-gray-100">
       {visibleActivities.map((activity) => (
         <ActivityItem key={activity.id} activity={activity} />
       ))}
-    </div>
+    </ul>
   );
 };

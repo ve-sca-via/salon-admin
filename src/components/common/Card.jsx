@@ -1,57 +1,75 @@
-export const Card = ({ title, subtitle, children, className = '', actions }) => {
+import { Link } from 'react-router-dom';
+
+/**
+ * `flush` is for cards that hold a Table: below lg the rows are cards
+ * themselves, so the outer card gives up its frame and padding.
+ */
+export const Card = ({ title, subtitle, children, className = '', actions, flush = false }) => {
   return (
-    <div className={`bg-white rounded-xl shadow-md ${className}`}>
+    <div
+      className={`bg-white rounded-xl shadow-md ${flush ? 'max-lg:bg-transparent max-lg:shadow-none' : ''} ${className}`}
+    >
       {(title || actions) && (
-        <div className="px-6 py-4 border-b border-gray-200">
-          <div className="flex items-center justify-between">
-            <div>
-              {title && <h3 className="text-lg font-semibold text-gray-900">{title}</h3>}
-              {subtitle && <p className="mt-1 text-sm text-gray-600">{subtitle}</p>}
+        <div className="px-3 py-3 border-b border-gray-200 sm:px-4 lg:px-6 lg:py-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              {title && <h3 className="text-base font-semibold text-gray-900 lg:text-lg">{title}</h3>}
+              {subtitle && <p className="mt-1 text-sm text-gray-600 max-sm:hidden">{subtitle}</p>}
             </div>
-            {actions && <div className="flex gap-2">{actions}</div>}
+            {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
           </div>
         </div>
       )}
-      <div className="px-6 py-4">{children}</div>
+      <div className={flush ? 'lg:px-6 lg:py-4' : 'p-3 sm:p-4 lg:px-6 lg:py-4'}>{children}</div>
     </div>
   );
 };
 
-export const StatCard = ({ title, value, icon, trend, trendValue, color = 'blue' }) => {
-  const colors = {
-    blue: 'from-blue-500 to-blue-600',
-    green: 'from-green-500 to-green-600',
-    emerald: 'from-emerald-500 to-emerald-600',
-    yellow: 'from-yellow-500 to-yellow-600',
-    orange: 'from-orange-500 to-orange-600',
-    red: 'from-red-500 to-red-600',
-    purple: 'from-purple-500 to-purple-600',
-    indigo: 'from-indigo-500 to-indigo-600',
-    pink: 'from-pink-500 to-pink-600',
-    cyan: 'from-cyan-500 to-cyan-600',
-  };
-
-  return (
-    <div className="bg-white rounded-xl shadow-md p-6 hover:shadow-lg transition-shadow">
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
-          <p className="text-sm font-medium text-gray-600 mb-2">{title}</p>
-          <p className="text-3xl font-bold text-gray-900">{value}</p>
-          {trend && (
-            <div className="mt-2 flex items-center">
-              <span className={`text-sm font-medium ${trend === 'up' ? 'text-green-600' : 'text-red-600'}`}>
-                {trend === 'up' ? '↑' : '↓'} {trendValue}
-              </span>
-              <span className="ml-2 text-sm text-gray-500">vs last period</span>
-            </div>
-          )}
-        </div>
-        {icon && (
-          <div className={`bg-gradient-to-br ${colors[color]} p-4 rounded-xl shadow-md`}>
-            {icon}
-          </div>
-        )}
+/** One headline number. With `to` the whole card is a link; without it, it is plain. */
+export const StatCard = ({ title, value, caption, to, icon: Icon, className = '' }) => {
+  const content = (
+    <>
+      <div className="min-w-0">
+        <p className="text-xs font-medium leading-tight text-gray-600 lg:text-sm">{title}</p>
+        <p className="mt-1 text-xl font-bold text-gray-900 wrap-anywhere lg:text-2xl">{value}</p>
+        {caption && <p className="text-xs text-gray-500 lg:text-sm">{caption}</p>}
       </div>
-    </div>
+      {Icon && (
+        <span className="shrink-0 rounded-lg bg-gray-100 p-2 text-gray-600 max-sm:hidden">
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
+      )}
+    </>
+  );
+  const box = `flex min-w-0 items-start justify-between gap-3 rounded-xl bg-white p-3 shadow-sm lg:p-4 lg:shadow-md ${className}`;
+
+  if (!to) return <div className={box}>{content}</div>;
+  return (
+    <Link
+      to={to}
+      className={`${box} transition-shadow hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500`}
+    >
+      {content}
+    </Link>
   );
 };
+
+/**
+ * Small counts above a list. One slim four-across strip on a phone, separate
+ * tiles from lg up. items: [{ label, value, className }]
+ */
+export const StatStrip = ({ items, isLoading = false }) => (
+  <dl className="grid grid-cols-4 rounded-xl bg-white shadow-sm max-lg:divide-x max-lg:divide-gray-100 lg:gap-4 lg:bg-transparent lg:shadow-none">
+    {items.map(({ label, value, className = 'text-gray-900' }) => (
+      <div
+        key={label}
+        className="flex min-w-0 flex-col-reverse justify-end px-1 py-2 text-center lg:rounded-xl lg:bg-white lg:px-6 lg:py-4 lg:text-left lg:shadow-md"
+      >
+        <dd className={`text-lg font-bold wrap-anywhere lg:text-2xl ${className}`}>
+          {isLoading ? <span className="inline-block h-6 w-8 animate-pulse rounded bg-gray-200" /> : value}
+        </dd>
+        <dt className="line-clamp-2 text-xs leading-tight text-gray-600 wrap-anywhere lg:text-sm">{label}</dt>
+      </div>
+    ))}
+  </dl>
+);

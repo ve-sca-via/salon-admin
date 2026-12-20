@@ -3,7 +3,8 @@ import { toast } from 'react-toastify';
 
 import { Button } from '../common/Button';
 import { Input, Select, Textarea } from '../common/FormElements';
-import { Modal } from '../common/Modal';
+import { Modal, ModalCloseButton } from '../common/Modal';
+import { SearchInput } from '../common/SearchInput';
 import { useGetAllProductsQuery } from '../../services/api/productApi';
 import {
   useCreateCampaignMutation,
@@ -11,6 +12,7 @@ import {
   useUploadNotificationImageMutation,
 } from '../../services/api/notificationApi';
 import { getApiErrorMessage } from '../../utils/apiErrorMessage';
+import { hasChanges } from '../../utils/hasChanges';
 import { AudienceBuilder } from './AudienceBuilder';
 import { EMPTY_AUDIENCE, fromApiFilters, toApiFilters } from './audienceFilters';
 import { PhonePreview } from './PhonePreview';
@@ -84,7 +86,7 @@ function TokenButtons({ onInsert }) {
       {['{first_name}', '{city}'].map((token) => (
         <button
           key={token}
-          className="rounded border border-gray-200 px-1.5 py-0.5 font-mono text-xs text-gray-600 hover:border-orange-400 hover:text-orange-600"
+          className="rounded border border-gray-200 px-1.5 py-0.5 max-lg:min-h-8 max-lg:px-2 font-mono text-xs text-gray-600 hover:border-orange-400 hover:text-orange-600"
           onClick={() => onInsert(token)}
           type="button"
         >
@@ -114,7 +116,7 @@ function ProductPicker({ value, onChange }) {
   if (value && !products.some((p) => p.id === value)) options.push({ value, label: 'Current product' });
   return (
     <div className="space-y-1">
-      <Input onChange={(e) => setSearch(e.target.value)} placeholder="Search products…" value={search} />
+      <SearchInput label="Search products" onChange={setSearch} placeholder="Search products" value={search} />
       <Select aria-label="Product" onChange={(e) => onChange(e.target.value)} options={options} value={value} />
     </div>
   );
@@ -126,6 +128,7 @@ function ProductPicker({ value, onChange }) {
  */
 export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
   const [form, setForm] = useState(EMPTY);
+  const [initialForm, setInitialForm] = useState(EMPTY);
   const [pendingFile, setPendingFile] = useState(null); // { file, previewUrl }
   const fileRef = useRef(null);
 
@@ -135,7 +138,9 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
 
   useEffect(() => {
     if (!isOpen) return;
-    setForm(campaign ? fromCampaign(campaign) : seed ? fromCampaign(seed) : EMPTY);
+    const opening = campaign ? fromCampaign(campaign) : seed ? fromCampaign(seed) : EMPTY;
+    setForm(opening);
+    setInitialForm(opening);
     setPendingFile(null);
   }, [isOpen, campaign, seed]);
 
@@ -208,27 +213,31 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
   return (
     <Modal
       footer={
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-gray-500">
-            {campaign?.status === 'scheduled' ? 'Still scheduled after saving.' : 'Saved as a draft. Send or schedule it from the list.'}
+        <div className="flex items-center justify-between gap-2 max-sm:flex-col max-sm:items-stretch">
+          <span className={`text-xs text-gray-600 ${problem ? '' : 'max-sm:hidden'}`}>
+            {problem
+              ? `To save: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`
+              : campaign?.status === 'scheduled'
+                ? 'Still scheduled after saving.'
+                : 'Saved as a draft. Send or schedule it from the list.'}
           </span>
-          <div className="flex gap-2">
-            <Button disabled={busy} onClick={onClose} variant="outline">
-              Cancel
-            </Button>
-            <Button disabled={busy || Boolean(problem)} onClick={handleSave} title={problem || undefined}>
+          <div className="form-actions max-sm:w-full">
+            <ModalCloseButton />
+            <Button disabled={busy || Boolean(problem)} onClick={handleSave}>
               {isUploading ? 'Uploading…' : busy ? 'Saving…' : campaign ? 'Save changes' : 'Save draft'}
             </Button>
           </div>
         </div>
       }
       isOpen={isOpen}
-      onClose={busy ? () => {} : onClose}
+      isBusy={busy}
+      isDirty={Boolean(pendingFile) || hasChanges(form, initialForm)}
+      onClose={onClose}
       size="xl"
       title={campaign ? 'Edit notification' : 'New notification'}
     >
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-5 lg:gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0 space-y-5 lg:space-y-6">
           {/* ---- Message ---- */}
           <section className="space-y-3">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Message</h3>

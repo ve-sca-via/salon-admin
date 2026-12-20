@@ -1,5 +1,5 @@
 /**
- * Unit tests for describeStatus.
+ * Unit tests for blogStatus.
  *
  * This helper encodes the one piece of blog state that is derived rather than
  * stored: there is no `scheduled` status in the database, so "Scheduled" has to
@@ -7,7 +7,7 @@
  * Getting it wrong would show a post as live when the public API is hiding it.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { describeStatus } from './blogStatus';
+import { blogStatus } from './blogStatus';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -15,32 +15,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('describeStatus', () => {
+describe('blogStatus', () => {
   it('labels a draft', () => {
-    expect(describeStatus({ status: 'draft' })).toEqual({ label: 'Draft', variant: 'default' });
+    expect(blogStatus({ status: 'draft' })).toBe('draft');
   });
 
   it('labels an archived post', () => {
-    expect(describeStatus({ status: 'archived', published_at: '2020-01-01T00:00:00Z' })).toEqual({
-      label: 'Archived',
-      variant: 'danger',
-    });
+    expect(blogStatus({ status: 'archived', published_at: '2020-01-01T00:00:00Z' })).toBe('archived');
   });
 
   it('labels a published post with a past date as Live', () => {
     const past = new Date(Date.now() - HOUR).toISOString();
-    expect(describeStatus({ status: 'published', published_at: past })).toEqual({
-      label: 'Live',
-      variant: 'success',
-    });
+    expect(blogStatus({ status: 'published', published_at: past })).toBe('live');
   });
 
   it('labels a published post with a future date as Scheduled', () => {
     const future = new Date(Date.now() + HOUR).toISOString();
-    expect(describeStatus({ status: 'published', published_at: future })).toEqual({
-      label: 'Scheduled',
-      variant: 'warning',
-    });
+    expect(blogStatus({ status: 'published', published_at: future })).toBe('scheduled');
   });
 
   it('flips Scheduled to Live once the publish time passes', () => {
@@ -48,17 +39,17 @@ describe('describeStatus', () => {
 
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-20T11:59:00.000Z'));
-    expect(describeStatus({ status: 'published', published_at: publishAt }).label).toBe('Scheduled');
+    expect(blogStatus({ status: 'published', published_at: publishAt })).toBe('scheduled');
 
     vi.setSystemTime(new Date('2026-08-20T12:01:00.000Z'));
-    expect(describeStatus({ status: 'published', published_at: publishAt }).label).toBe('Live');
+    expect(blogStatus({ status: 'published', published_at: publishAt })).toBe('live');
   });
 
   it('treats a published post with no date as Live', () => {
-    expect(describeStatus({ status: 'published', published_at: null }).label).toBe('Live');
+    expect(blogStatus({ status: 'published', published_at: null })).toBe('live');
   });
 
   it('defaults to Draft for a missing post', () => {
-    expect(describeStatus(undefined).label).toBe('Draft');
+    expect(blogStatus(undefined)).toBe('draft');
   });
 });

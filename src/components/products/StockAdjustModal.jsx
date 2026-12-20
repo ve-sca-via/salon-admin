@@ -6,9 +6,11 @@
  * (written by the order flow).
  */
 import { useState } from 'react';
-import { format } from 'date-fns';
+import { getApiErrorMessage } from '../../utils/apiErrorMessage';
+import { formatDateTime } from '../../utils/format';
+import { ErrorState } from '../common/ErrorState';
 import { toast } from 'react-toastify';
-import { Modal } from '../common/Modal';
+import { Modal, ModalCloseButton } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Input, Select } from '../common/FormElements';
 import { useAdjustStockMutation, useGetStockMovementsQuery } from '../../services/api/productApi';
@@ -35,7 +37,7 @@ export const StockAdjustModal = ({ product, isOpen, onClose }) => {
   const [correctionDirection, setCorrectionDirection] = useState(1);
   const [note, setNote] = useState('');
   const [adjustStock, { isLoading }] = useAdjustStockMutation();
-  const { data: movementsData, isFetching } = useGetStockMovementsQuery(product?.id, {
+  const { data: movementsData, isFetching, error: historyError, refetch } = useGetStockMovementsQuery(product?.id, {
     skip: !isOpen || !product?.id,
   });
   const movements = movementsData?.movements || [];
@@ -71,7 +73,7 @@ export const StockAdjustModal = ({ product, isOpen, onClose }) => {
       toast.success(`Stock updated — now ${res.stock_quantity}`);
       reset();
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to update stock');
+      toast.error(getApiErrorMessage(error, 'Failed to update stock'));
     }
   };
 
@@ -79,11 +81,12 @@ export const StockAdjustModal = ({ product, isOpen, onClose }) => {
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
+      isBusy={isLoading}
       title={`Stock: ${product?.name || ''}`}
       size="lg"
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={handleClose}>Close</Button>
+        <div className="form-actions">
+          <ModalCloseButton>Close</ModalCloseButton>
           <Button
             variant="primary"
             onClick={handleSubmit}
@@ -153,33 +156,35 @@ export const StockAdjustModal = ({ product, isOpen, onClose }) => {
           <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">History</h4>
           {isFetching && !movements.length ? (
             <p className="text-sm text-gray-500">Loading...</p>
+          ) : historyError && !movementsData ? (
+            <ErrorState message="The stock history couldn't be loaded" onRetry={refetch} />
           ) : movements.length === 0 ? (
             <p className="text-sm text-gray-500">No stock changes recorded yet.</p>
           ) : (
-            <div className="border rounded-lg overflow-hidden max-h-64 overflow-y-auto">
+            <div className="border rounded-lg overflow-hidden sm:max-h-64 sm:overflow-y-auto">
               <table className="min-w-full divide-y divide-gray-200 text-sm">
                 <thead className="bg-gray-50 sticky top-0">
                   <tr>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500">When</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-500">What</th>
-                    <th className="px-3 py-2 text-right text-xs font-medium text-gray-500">Change</th>
-                    <th className="px-3 py-2 text-right text-xs font-medium text-gray-500">Balance</th>
+                    <th className="px-2 sm:px-3 py-2 text-left text-xs font-medium text-gray-500">When</th>
+                    <th className="px-2 sm:px-3 py-2 text-left text-xs font-medium text-gray-500">What</th>
+                    <th className="px-2 sm:px-3 py-2 text-right text-xs font-medium text-gray-500">Change</th>
+                    <th className="px-2 sm:px-3 py-2 text-right text-xs font-medium text-gray-500">Balance</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-100">
                   {movements.map((m) => (
                     <tr key={m.id}>
-                      <td className="px-3 py-2 text-gray-500 whitespace-nowrap">
-                        {format(new Date(m.created_at), 'dd MMM yy, HH:mm')}
+                      <td className="px-2 sm:px-3 py-2 text-gray-500 sm:whitespace-nowrap">
+                        {formatDateTime(m.created_at)}
                       </td>
-                      <td className="px-3 py-2 text-gray-900">
+                      <td className="px-2 sm:px-3 py-2 text-gray-900 wrap-anywhere">
                         {REASON_LABELS[m.reason] || m.reason}
                         {m.note && <div className="text-xs text-gray-500">{m.note}</div>}
                       </td>
-                      <td className={`px-3 py-2 text-right font-medium ${m.change > 0 ? 'text-green-700' : 'text-red-600'}`}>
+                      <td className={`px-2 sm:px-3 py-2 text-right font-medium ${m.change > 0 ? 'text-green-700' : 'text-red-600'}`}>
                         {m.change > 0 ? `+${m.change}` : m.change}
                       </td>
-                      <td className="px-3 py-2 text-right text-gray-700">{m.balance_after}</td>
+                      <td className="px-2 sm:px-3 py-2 text-right text-gray-700">{m.balance_after}</td>
                     </tr>
                   ))}
                 </tbody>
