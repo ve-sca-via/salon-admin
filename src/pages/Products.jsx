@@ -26,6 +26,8 @@ import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
 import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
+import { Image as ImageIcon } from 'lucide-react';
+import { useConfirm } from '../hooks/useConfirm';
 import { usePagination } from '../hooks/usePagination';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { hasChanges } from '../utils/hasChanges';
@@ -80,6 +82,7 @@ const Products = () => {
     offset,
   });
   const { data: productsData, tableProps } = listState(query);
+  const confirm = useConfirm();
   const { data: categoriesData } = useGetProductCategoriesQuery();
   const [createProduct, { isLoading: isCreating }] = useCreateProductMutation();
   const [updateProduct, { isLoading: isUpdating }] = useUpdateProductMutation();
@@ -298,6 +301,7 @@ const Products = () => {
 
   const handleUpdate = async () => {
     if (!isFormValid || !selectedProduct) return;
+    if (selectedProduct.is_active && !form.is_active && !(await confirmDeactivate(selectedProduct.name))) return;
     try {
       const newUrls = await uploadPendingFiles();
       const payload = buildPayload({ clearBlanks: true });
@@ -315,7 +319,16 @@ const Products = () => {
     }
   };
 
+  const confirmDeactivate = (name) =>
+    confirm({
+      title: `Deactivate ${name}?`,
+      message: `${name} will be removed from sale. You can turn it back on later.`,
+      confirmLabel: 'Deactivate product',
+      tone: 'danger',
+    });
+
   const handleToggleActive = async (product) => {
+    if (product.is_active && !(await confirmDeactivate(product.name))) return;
     try {
       await updateProduct({
         productId: product.id,
@@ -345,30 +358,33 @@ const Products = () => {
 
   const columns = [
     {
-      header: 'Image',
-      mobile: 'thumb',
+      header: 'Product',
+      mobile: 'title',
+      maxWidth: 'clamp(12rem, 20vw, 26rem)',
+      title: (row) => [row.name, row.brand, row.sku && `SKU ${row.sku}`].filter(Boolean).join(', '),
       cell: (row) => (
-        <div className="flex items-center justify-center w-12 h-12 lg:w-14 lg:h-14">
+        <div className="flex items-center gap-3">
           {row.image_urls?.[0] ? (
-            <img src={row.image_urls[0]} alt={row.name} className="w-12 h-12 object-cover rounded-lg border" />
+            <img src={row.image_urls[0]} alt="" className="h-12 w-12 shrink-0 rounded-lg border object-cover" />
           ) : (
-            <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center text-gray-400">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-400">
+              <ImageIcon className="h-6 w-6" aria-hidden />
             </div>
           )}
+          <div className="min-w-0">
+            <div className="font-medium text-gray-900">{row.name}</div>
+            {row.brand && <div className="text-xs text-gray-500 mt-0.5">{row.brand}</div>}
+            {row.sku && <div className="text-xs text-gray-500 mt-0.5">SKU: {row.sku}</div>}
+          </div>
         </div>
       ),
     },
     {
-      header: 'Product',
-      mobile: 'title',
+      header: 'Status',
       cell: (row) => (
-        <div className="min-w-0">
-          <div className="font-medium text-gray-900 lg:truncate">{row.name}</div>
-          {row.brand && <div className="text-xs text-gray-500 mt-0.5">{row.brand}</div>}
-          {row.sku && <div className="text-xs text-gray-400 mt-0.5">SKU: {row.sku}</div>}
+        <div className="flex flex-col items-start gap-1 max-lg:flex-row max-lg:flex-wrap">
+          <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
+          {row.is_featured && <Badge variant="info">Featured</Badge>}
         </div>
       ),
     },
@@ -403,32 +419,21 @@ const Products = () => {
     {
       header: 'Stock',
       cell: (row) => (
-        <button
-          type="button"
-          onClick={() => setStockProductId(row.id)}
-          title="Adjust stock / view history"
-          className={`max-lg:min-h-8 max-lg:min-w-8 max-lg:text-left font-medium underline decoration-dotted underline-offset-4 ${row.stock_quantity <= 0 ? 'text-red-600' : row.stock_quantity <= 5 ? 'text-amber-600' : 'text-gray-700'}`}
+        <span
+          className={`font-medium ${row.stock_quantity <= 0 ? 'text-red-600' : row.stock_quantity <= 5 ? 'text-amber-600' : 'text-gray-700'}`}
         >
           {row.stock_quantity}
-        </button>
-      ),
-    },
-    {
-      header: 'Status',
-      cell: (row) => (
-        <div className="flex flex-col items-start gap-1 max-lg:flex-row max-lg:flex-wrap">
-          <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
-          {row.is_featured && <Badge variant="info">Featured</Badge>}
-        </div>
+        </span>
       ),
     },
     {
       header: 'Actions',
-      mobile: 'corner',
+      mobile: 'actions',
       cell: (row) => (
-        <Dropdown trigger={<DropdownTrigger />}>
-          <DropdownItem label="Edit" onClick={() => handleOpenEdit(row)} />
-          <DropdownItem label="Stock & history" onClick={() => setStockProductId(row.id)} />
+        <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => handleOpenEdit(row)}>Edit</Button>
+        <Button size="sm" variant="outline" onClick={() => setStockProductId(row.id)}>Stock</Button>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.name}`} />}>
           <DropdownItem
             label={row.is_active ? 'Deactivate' : 'Activate'}
             variant={row.is_active ? 'warning' : 'success'}
@@ -440,6 +445,7 @@ const Products = () => {
             onClick={() => handleToggleFeatured(row)}
           />
         </Dropdown>
+        </div>
       ),
     },
   ];

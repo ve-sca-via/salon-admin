@@ -20,12 +20,14 @@ import { AgreementButton } from '../components/salons/AgreementButton';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { listState } from '../utils/listState';
-import { 
-  CheckCircle, XCircle, AlertCircle, Star, 
-  MapPin, Phone, Mail, User, Users, Eye, 
-  Power, Shield, TrendingUp, Calendar, Search, Send
+import {
+  CheckCircle, XCircle, AlertCircle, Star, ExternalLink,
+  Phone, Mail, User, Users, Eye,
+  Power, Shield, Calendar, Search, Send
 } from 'lucide-react';
 import { displayEmail } from '../utils/displayEmail';
+
+const NAME_WIDTH = 'clamp(9rem, 16vw, 22rem)';
 
 const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3000';
 
@@ -33,12 +35,18 @@ const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3000
 // only while active, verified and paid.
 const isBuyer = (salon) => salon.salon_type === 'regular_buyer';
 
+const ownerName = (salon) => salon.owner_name || salon.profiles?.full_name;
+
 const missingForListing = (salon) =>
   [
     !salon.is_active && 'activated',
     !salon.is_verified && 'verified',
     !salon.registration_fee_paid && 'paid for (registration fee)',
   ].filter(Boolean);
+
+const isListed = (salon) => !isBuyer(salon) && missingForListing(salon).length === 0;
+
+const salonUrl = (salon) => `${FRONTEND_URL}/salons/${salon.id}`;
 
 /** What a status change did, including what still keeps the salon hidden. */
 const statusMessage = (salon, changes) => {
@@ -181,6 +189,12 @@ const Salons = () => {
   };
 
   const handleSendPaymentReminder = async (salon) => {
+    const confirmed = await confirm({
+      title: 'Send payment reminder?',
+      message: `Send to ${salon.email}?`,
+      confirmLabel: 'Send reminder',
+    });
+    if (!confirmed) return;
     setSendingReminder(salon.id);
     try {
       await sendPaymentReminder(salon.id).unwrap();
@@ -193,6 +207,12 @@ const Salons = () => {
   };
 
   const handleResendApprovalEmail = async (salon) => {
+    const confirmed = await confirm({
+      title: 'Resend approval email?',
+      message: `Send to ${salon.email}?`,
+      confirmLabel: 'Send email',
+    });
+    if (!confirmed) return;
     setResendingEmail(salon.id);
     try {
       await resendApprovalEmail({ requestId: salon.join_request_id }).unwrap();
@@ -243,26 +263,36 @@ const Salons = () => {
       header: 'Salon',
       mobile: 'title',
       accessor: 'business_name',
+      maxWidth: NAME_WIDTH,
+      title: (salon) => `${salon.business_name}, ${salon.city}, ${salon.state}`,
       cell: (salon) => (
-        <div className="flex flex-col">
-          <span className="font-semibold text-gray-900">{salon.business_name}</span>
-          <span className="text-sm text-gray-500 flex items-center gap-1">
-            <MapPin className="w-3 h-3" />
+        <div>
+          <button
+            type="button"
+            onClick={() => openDetailModal(salon)}
+            className="max-w-full text-left font-semibold text-gray-900 hover:text-blue-600 hover:underline max-lg:min-h-8 lg:truncate"
+          >
+            {salon.business_name}
+          </button>
+          <div className="text-sm text-gray-500">
             {salon.city}, {salon.state}
-          </span>
+          </div>
+          {isBuyer(salon) && <Badge variant="info" size="sm" className="mt-1">Regular Buyer</Badge>}
         </div>
       )
     },
     {
-      header: 'Type',
-      accessor: 'salon_type',
+      header: 'Owner / contact',
+      mobile: 'wide',
+      accessor: 'contact',
+      maxWidth: 'clamp(9rem, 14vw, 18rem)',
+      title: (salon) => [ownerName(salon), salon.phone, salon.email].filter(Boolean).join(', '),
       cell: (salon) => (
-        <Badge 
-          variant={salon.salon_type === 'regular_buyer' ? 'info' : 'default'}
-          className="w-fit"
-        >
-          {salon.salon_type === 'regular_buyer' ? 'Regular Buyer' : 'Salon'}
-        </Badge>
+        <div className="text-sm text-gray-600">
+          {ownerName(salon) && <div className="font-medium text-gray-900">{ownerName(salon)}</div>}
+          <div>{salon.phone || 'No phone'}</div>
+          <div>{displayEmail(salon.email)}</div>
+        </div>
       )
     },
     {
@@ -314,72 +344,26 @@ const Salons = () => {
       )
     },
     {
-      header: 'Performance',
-      accessor: 'performance',
-      cell: (salon) => (
-        <div className="flex flex-col">
-          <div className="flex items-center gap-1">
-            <Star className="w-4 h-4 text-yellow-500 fill-yellow-500" />
-            <span className="font-medium">{salon.average_rating?.toFixed(1) || 'N/A'}</span>
-            <span className="text-xs text-gray-500">({salon.total_reviews || 0} reviews)</span>
-          </div>
-          {salon.average_rating >= 4.5 && (
-            <Badge variant="success" className="text-xs w-fit mt-1">
-              <TrendingUp className="w-3 h-3" /> Top Rated
-            </Badge>
-          )}
-        </div>
-      )
-    },
-    {
-      header: 'Contact',
-      mobile: 'wide',
-      accessor: 'contact',
-      cell: (salon) => (
-        <div className="flex flex-col gap-1 text-sm max-lg:flex-row max-lg:flex-wrap max-lg:gap-x-4">
-          <div className="flex items-center gap-1 text-gray-600">
-            <Phone className="w-3 h-3" />
-            <span>{salon.phone || 'N/A'}</span>
-          </div>
-          <div className="flex items-center gap-1 text-gray-600 min-w-0 lg:max-w-[200px]">
-            <Mail className="w-3 h-3 shrink-0" />
-            <span className="lg:truncate" title={salon.email}>{displayEmail(salon.email)}</span>
-          </div>
-        </div>
-      )
-    },
-    {
-      header: 'Registered',
-      mobile: 'hidden',
-      accessor: 'created_at',
-      cell: (salon) => (
-        <div className="flex flex-col text-sm">
-          <span className="text-gray-900">
-            {new Date(salon.created_at).toLocaleDateString()}
-          </span>
-          {salon.approved_at && (
-            <span className="text-xs text-gray-500">
-              Approved: {new Date(salon.approved_at).toLocaleDateString()}
-            </span>
-          )}
-        </div>
-      )
-    },
-    {
       header: 'Actions',
-      mobile: 'corner',
+      mobile: 'actions',
       accessor: 'actions',
       cell: (salon) => (
+        <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => openDetailModal(salon)}>
+          View
+        </Button>
         <Dropdown trigger={<DropdownTrigger label={`Actions for ${salon.business_name}`} />}>
-          <DropdownItem
-            icon={Eye}
-            label="View Details"
-            onClick={() => openDetailModal(salon)}
-            variant="default"
-          />
-          
-          <DropdownDivider />
-          
+          {isListed(salon) && (
+            <>
+              <DropdownItem
+                icon={ExternalLink}
+                label="Visit Salon"
+                onClick={() => window.open(salonUrl(salon), '_blank', 'noopener,noreferrer')}
+              />
+              <DropdownDivider />
+            </>
+          )}
+
           <DropdownItem
             icon={Shield}
             label={salon.is_verified ? 'Unverify Salon' : 'Verify Salon'}
@@ -421,6 +405,7 @@ const Salons = () => {
             />
           )}
         </Dropdown>
+        </div>
       )
     }
   ];
@@ -608,11 +593,11 @@ const Salons = () => {
                   </div>
                 )}
                 {/* Only show Visit Salon if all compliance requirements are met */}
-                {selectedSalon.is_active && selectedSalon.is_verified && selectedSalon.registration_fee_paid && (
+                {isListed(selectedSalon) && (
                   <div>
                     <p className="text-sm text-gray-600 mb-2">Public Salon Page</p>
                     <a
-                      href={`${FRONTEND_URL}/salons/${selectedSalon.id}`}
+                      href={salonUrl(selectedSalon)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-colors shadow-sm"

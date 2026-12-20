@@ -1,18 +1,22 @@
 import { useSelector, useDispatch } from 'react-redux';
 import { Menu } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useState, useEffect, useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useContext, useState, useEffect, useRef } from 'react';
 import { logout as logoutAction } from '../../store/slices/authSlice';
 import { toast } from 'react-toastify';
 import { logout as apiLogout } from '../../services/api/authApi';
 import { clearAuthStorage } from '../../utils/session';
 import { configApi } from '../../services/api/configApi';
 import { persistor } from '../../store/store';
+import { UnsavedChangesContext } from '../../hooks/useUnsavedChanges';
+import { findNavItem } from './navItems';
 
 export const Header = ({ isMenuOpen = false, onOpenMenu }) => {
   const { user } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { confirmLeave } = useContext(UnsavedChangesContext);
+  const current = findNavItem(useLocation().pathname);
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const menuRef = useRef(null);
@@ -29,8 +33,21 @@ export const Header = ({ isMenuOpen = false, onOpenMenu }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Escape closes the menu and returns to its button.
+  useEffect(() => {
+    if (!showUserMenu) return undefined;
+    const handleEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setShowUserMenu(false);
+      menuRef.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [showUserMenu]);
+
   const handleLogout = async () => {
     setShowUserMenu(false);
+    if (!(await confirmLeave())) return;
     try {
       await apiLogout();
       dispatch(logoutAction());
@@ -72,7 +89,13 @@ export const Header = ({ isMenuOpen = false, onOpenMenu }) => {
             <Menu className="h-6 w-6" />
           </button>
           <span className="ml-1 text-lg font-semibold text-gray-900 lg:hidden">Lubist Admin</span>
-          <h2 className="text-2xl font-display font-semibold text-gray-900 max-lg:hidden">Dashboard</h2>
+          {/* Where you are. Not a heading: the page's own title is the h1. */}
+          {current && (
+            <p className="text-sm text-gray-500 max-lg:hidden">
+              {current.group && `${current.group} › `}
+              <span className="font-medium text-gray-900">{current.label}</span>
+            </p>
+          )}
         </div>
 
         <div className="flex items-center">
@@ -112,11 +135,9 @@ export const Header = ({ isMenuOpen = false, onOpenMenu }) => {
                   <p className="text-xs text-gray-500 truncate">{user?.email}</p>
                 </div>
 
-                <button
-                  onClick={() => {
-                    setShowUserMenu(false);
-                    navigate('/system-config');
-                  }}
+                <Link
+                  to="/system-config"
+                  onClick={() => setShowUserMenu(false)}
                   onMouseEnter={handleSettingsHover}
                   onFocus={handleSettingsHover}
                   className="w-full px-4 py-2 max-lg:py-3 text-left text-sm text-gray-700 hover:bg-gray-50 flex items-center space-x-2"
@@ -126,7 +147,7 @@ export const Header = ({ isMenuOpen = false, onOpenMenu }) => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                   </svg>
                   <span>Settings</span>
-                </button>
+                </Link>
 
                 <div className="border-t border-gray-100 my-1"></div>
 

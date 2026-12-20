@@ -51,7 +51,7 @@ export const SkeletonTableRow = ({ columns = 4 }) => {
   return (
     <tr className="border-b border-gray-200 animate-pulse">
       {Array.from({ length: columns }).map((_, i) => (
-        <td key={i} className="px-6 py-4">
+        <td key={i} className="px-4 py-3">
           <SkeletonBase className="h-4 w-full rounded" />
         </td>
       ))}
@@ -80,7 +80,7 @@ export const SkeletonTable = ({ rows = 5, columns = 4 }) => {
         <thead className="bg-gray-50">
           <tr>
             {Array.from({ length: columns }).map((_, i) => (
-              <th key={i} className="px-6 py-3 text-left">
+              <th key={i} className="px-4 py-3 text-left">
                 <SkeletonBase className="h-4 w-24 rounded" />
               </th>
             ))}

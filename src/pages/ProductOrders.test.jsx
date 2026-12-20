@@ -62,4 +62,47 @@ describe('ProductOrders', () => {
     await answerConfirm(user, 'Cancel order ORD-1?', 'Cancel order');
     await waitFor(() => expect(updates).toEqual([{ status: 'cancelled', restock: true }]));
   });
+
+  it('marks delivered only after confirming', async () => {
+    const user = userEvent.setup();
+    renderPage(<ProductOrders />, [productOrderApi]);
+    await user.click(await screen.findByRole('button', { name: 'View & Update' }));
+    await user.selectOptions(screen.getByLabelText('Update Order Status'), 'delivered');
+    await user.click(screen.getByRole('button', { name: 'Update Status' }));
+    const dialog = await answerConfirm(user, 'Mark order ORD-1 as delivered?', 'Cancel');
+    expect(dialog).toHaveTextContent('This is final and the customer may be notified.');
+    expect(updates).toEqual([]);
+  });
+
+  it('filters the orders that need a refund and counts them', async () => {
+    const user = userEvent.setup();
+    orders = [
+      order(),
+      order({ id: 'o2', order_number: 'ORD-2', status: 'cancelled' }),
+      order({ id: 'o3', order_number: 'ORD-3', status: 'cancelled', payment_status: 'refunded' }),
+      order({ id: 'o4', order_number: 'ORD-4', status: 'cancelled', payment_status: 'pending' }),
+    ];
+    renderPage(<ProductOrders />, [productOrderApi]);
+    await screen.findByText('ORD-1');
+    await user.selectOptions(screen.getByLabelText('Status'), 'Refund needed (1)');
+    expect(screen.getByText('ORD-2')).toBeInTheDocument();
+    for (const other of ['ORD-1', 'ORD-3', 'ORD-4']) expect(screen.queryByText(other)).toBeNull();
+  });
+
+  it('searches by order number, customer name and phone', async () => {
+    const user = userEvent.setup();
+    orders = [
+      order(),
+      order({ id: 'o2', order_number: 'ORD-2', profiles: { full_name: 'Binu Das', phone: '+919000011111' } }),
+    ];
+    renderPage(<ProductOrders />, [productOrderApi]);
+    const search = await screen.findByLabelText('Search orders');
+    await screen.findByText('ORD-1');
+    for (const text of ['ord-2', 'binu', '90000 11111']) {
+      await user.clear(search);
+      await user.type(search, text);
+      expect(screen.getByText('ORD-2')).toBeInTheDocument();
+      expect(screen.queryByText('ORD-1')).toBeNull();
+    }
+  });
 });

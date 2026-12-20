@@ -201,4 +201,30 @@ describe('CareerApplications (admin)', () => {
     renderPage();
     expect(await screen.findByText('No applications yet')).toBeInTheDocument();
   });
+
+  it('counts each status over every page, and shows "—" for a count that failed', async () => {
+    const totals = { '': 130, pending: 70, shortlisted: 12 };
+    server.use(
+      http.get(LIST, ({ request }) => {
+        const status = new URL(request.url).searchParams.get('status') || '';
+        if (!(status in totals)) return HttpResponse.json({ detail: 'boom' }, { status: 500 });
+        return HttpResponse.json({ applications: apps, count: 1, total: totals[status] });
+      }),
+    );
+    renderPage();
+    await screen.findByText('Priya Sharma');
+    for (const value of ['130', '70', '12', '—']) {
+      expect((await screen.findAllByText(value)).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('goes from the details to the status form of the same applicant', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(await screen.findByRole('button', { name: 'Update status' }));
+    expect(screen.queryByText('Application Details')).toBeNull();
+    const dialog = screen.getByRole('dialog', { name: 'Update Application Status' });
+    expect(within(dialog).getByText('Priya Sharma')).toBeInTheDocument();
+  });
 });

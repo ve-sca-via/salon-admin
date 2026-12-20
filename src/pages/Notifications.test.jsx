@@ -209,11 +209,16 @@ describe('delete', () => {
   it('deletes a draft after confirming', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const openDelete = async () => {
+      await user.click(screen.getByRole('button', { name: /^Actions for/ }));
+      await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    };
+    await screen.findByRole('button', { name: /^Actions for/ });
+    await openDelete();
     await answerConfirm(user, 'Delete this draft?', 'Cancel');
     expect(calls).toEqual([]);
 
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await openDelete();
     await answerConfirm(user, 'Delete this draft?', 'Delete draft');
     await waitFor(() => expect(calls).toContainEqual(['delete', 'c1']));
   });

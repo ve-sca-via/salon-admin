@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   useGetBlogPostByIdQuery,
   useGetBlogTagsQuery,
@@ -31,6 +31,7 @@ import { describeStatus } from '../utils/blogStatus';
 import { isEmptyHtml, readingMinutes, slugify, stripHtml } from '../utils/blogContent';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import '../components/blog/prose.css';
 
 // Mirrors the caps in app/schemas/request/blog.py — the API rejects anything
@@ -322,16 +323,7 @@ const BlogEditor = () => {
     return () => clearTimeout(timer);
   }, [form, isNew, isDirty, isSaving]);
 
-  // ---- Leave-page guard ----
-  useEffect(() => {
-    if (!isDirty) return undefined;
-    const handler = (e) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [isDirty]);
+  useUnsavedChanges(isDirty);
 
   // =====================================================
   // PUBLISH ACTIONS
@@ -503,7 +495,7 @@ const BlogEditor = () => {
     return (
       <div className="py-16 text-center space-y-4">
         <p className="text-gray-600">This post could not be loaded.</p>
-        <Button variant="outline" onClick={() => navigate('/blog')}>Back to Blog</Button>
+        <Link to="/blog" className="inline-block p-2 text-blue-600 hover:underline">Back to Blog</Link>
       </div>
     );
   }
@@ -518,17 +510,17 @@ const BlogEditor = () => {
   ];
 
   return (
-    <div className="space-y-4 lg:space-y-6">
-      {/* ---- Header ---- */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+    <div className="space-y-4 max-lg:pb-20 lg:space-y-6">
+      {/* ---- Header ---- Stays at the top on desktop. On a phone only its
+          buttons stay, in a bar along the bottom. */}
+      <div className="flex items-center justify-between gap-3 lg:sticky lg:-top-6 lg:z-20 lg:border-b lg:border-gray-200 lg:bg-[#f5f8fe] lg:py-2">
         <div className="min-w-0 max-w-full">
-          <button
-            type="button"
-            onClick={() => navigate('/blog')}
-            className="max-lg:min-h-9 text-sm text-gray-500 hover:text-gray-700"
+          <Link
+            to="/blog"
+            className="inline-flex items-center text-sm text-gray-500 hover:text-gray-700 max-lg:min-h-9"
           >
             ← Back to Blog
-          </button>
+          </Link>
           <h1 className="text-xl lg:text-2xl font-bold text-gray-900 max-lg:line-clamp-2 lg:truncate">
             {form.title || (isNew ? 'New post' : 'Untitled post')}
           </h1>
@@ -548,7 +540,7 @@ const BlogEditor = () => {
         </div>
 
         {/* ---- Publish controls ---- */}
-        <div className="flex gap-2 max-lg:w-full max-lg:*:flex-1 max-lg:*:whitespace-nowrap max-lg:*:px-2 max-lg:*:text-sm">
+        <div className="flex shrink-0 gap-2 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-20 max-lg:border-t max-lg:border-gray-200 max-lg:bg-white max-lg:p-3 max-lg:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-lg:*:flex-1 max-lg:*:whitespace-nowrap max-lg:*:px-2 max-lg:*:text-sm">
           {form.status === 'draft' ? (
             <>
               <Button variant="outline" onClick={handleSaveDraft} disabled={isSaving}>

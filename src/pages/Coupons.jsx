@@ -24,6 +24,7 @@ import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
+import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
@@ -46,7 +47,17 @@ const formatDiscount = (c) => {
   return parts.join(' · ');
 };
 
-const FIRST_TIME_LABEL = { platform: 'Platform', vendor: 'Vendor' };
+/** What the coupon applies to and who can use it, e.g. "Service price · First booking only". */
+const formatLimits = (c) => {
+  const isProduct = c.applies_to === 'product';
+  const appliesTo =
+    { service: 'Service price', convenience_fee: 'Convenience fee', product: 'Product order' }[c.applies_to] || c.applies_to;
+  const firstTime = {
+    platform: isProduct ? 'First product order only' : 'First booking only',
+    vendor: 'First booking at the salon only',
+  }[c.first_time_scope];
+  return [appliesTo, firstTime].filter(Boolean).join(' · ');
+};
 
 const formatValidity = (c) => {
   const fmt = (iso) => new Date(iso).toLocaleDateString();
@@ -300,9 +311,22 @@ const Coupons = () => {
     }
   };
 
-  const handleCopyCode = (code) => {
-    navigator.clipboard?.writeText(code);
-    toast.info(`Copied "${code}"`);
+  const handleActivate = async (coupon) => {
+    try {
+      await updateCoupon({ couponId: coupon.id, data: { is_active: true } }).unwrap();
+      toast.success('Coupon activated');
+    } catch (error) {
+      toast.error(errorMessage(error, 'Failed to activate coupon'));
+    }
+  };
+
+  const handleCopyCode = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.info(`Copied "${code}"`);
+    } catch {
+      toast.error(`Couldn't copy. The code is ${code}`);
+    }
   };
 
 
@@ -312,53 +336,47 @@ const Coupons = () => {
 
   const columns = [
     {
-      header: 'Code',
+      header: 'Coupon',
       mobile: 'title',
+      maxWidth: 'clamp(9rem, 14vw, 20rem)',
+      title: (row) => `${row.code}: ${row.title}`,
       cell: (row) => (
-        <div className="flex items-center gap-2">
-          <span className="font-mono font-semibold text-gray-900">{row.code}</span>
-          <button
-            type="button"
-            onClick={() => handleCopyCode(row.code)}
-            className="max-lg:h-8 max-lg:w-8 shrink-0 text-gray-400 hover:text-orange-600 max-lg:text-base text-xs"
-            title="Copy code"
-          >
-            ⧉
-          </button>
+        <div>
+          <div className="font-mono font-semibold text-gray-900">{row.code}</div>
+          <div className="text-sm text-gray-600">{row.title}</div>
         </div>
       ),
     },
     {
-      header: 'Title',
-      mobile: 'wide',
-      cell: (row) => <span className="text-gray-700">{row.title}</span>,
+      header: 'Status and validity',
+      cell: (row) => (
+        <div>
+          <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
+          <div className="mt-1 text-xs text-gray-600">{formatValidity(row)}</div>
+        </div>
+      ),
     },
     {
       header: 'Scope',
+      maxWidth: 'clamp(7rem, 11vw, 16rem)',
+      title: (row) => (row.scope === 'platform' ? '' : salonNameById[row.salon_id]),
       cell: (row) =>
         row.scope === 'platform' ? (
           <Badge variant="primary">Platform</Badge>
         ) : (
-          <Badge variant="info">{salonNameById[row.salon_id] || 'Salon'}</Badge>
+          <div className="text-gray-700">{salonNameById[row.salon_id] || 'Salon'}</div>
         ),
     },
     {
-      header: 'Applies to',
-      mobile: 'hidden',
+      header: 'Discount and limits',
+      mobile: 'wide',
+      wrap: true,
       cell: (row) => (
-        <Badge variant="default">
-          {{ service: 'Service', convenience_fee: 'Fee', product: 'Product' }[row.applies_to] || row.applies_to}
-        </Badge>
+        <div className="text-gray-700">
+          <div>{formatDiscount(row)}</div>
+          <div className="text-xs text-gray-500">{formatLimits(row)}</div>
+        </div>
       ),
-    },
-    {
-      header: 'Discount',
-      cell: (row) => <span className="text-gray-700">{formatDiscount(row)}</span>,
-    },
-    {
-      header: 'First-time',
-      mobile: 'hidden',
-      cell: (row) => <span className="text-gray-600">{FIRST_TIME_LABEL[row.first_time_scope] || '—'}</span>,
     },
     {
       header: 'Usage',
@@ -369,25 +387,19 @@ const Coupons = () => {
       ),
     },
     {
-      header: 'Validity',
-      cell: (row) => <span className="text-gray-600 text-xs">{formatValidity(row)}</span>,
-    },
-    {
-      header: 'Status',
-      mobile: 'corner',
-      cell: (row) => (
-        <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
-      ),
-    },
-    {
       header: 'Actions',
       mobile: 'actions',
       cell: (row) => (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => handleOpenEdit(row)}>Edit</Button>
-          {row.is_active && (
-            <Button size="sm" variant="danger" disabled={isDeactivating} onClick={() => handleDeactivate(row)}>Deactivate</Button>
-          )}
+          <Button size="sm" variant="outline" aria-label={`Copy code ${row.code}`} onClick={() => handleCopyCode(row.code)}>Copy</Button>
+          <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.code}`} />}>
+            {row.is_active ? (
+              <DropdownItem label="Deactivate" variant="error" disabled={isDeactivating} onClick={() => handleDeactivate(row)} />
+            ) : (
+              <DropdownItem label="Activate" variant="success" disabled={isUpdating} onClick={() => handleActivate(row)} />
+            )}
+          </Dropdown>
         </div>
       ),
     },

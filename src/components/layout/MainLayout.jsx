@@ -1,7 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useConfirm } from '../../hooks/useConfirm';
+import { UnsavedChangesContext } from '../../hooks/useUnsavedChanges';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+
+/** The link a plain click would follow inside this tab, or null. */
+const internalLink = (event) => {
+  if (event.defaultPrevented || event.button !== 0) return null;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+  const link = event.target.closest?.('a[href]');
+  if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return null;
+  if (link.origin !== window.location.origin || link.pathname === window.location.pathname) return null;
+  return link;
+};
 
 /**
  * Below lg the page itself scrolls (so the browser's address bar can collapse)
@@ -12,7 +24,39 @@ export const MainLayout = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { pathname } = useLocation();
 
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const hasUnsaved = useRef(false);
+
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+
+  const unsavedChanges = useMemo(
+    () => ({
+      setUnsaved: (value) => {
+        hasUnsaved.current = value;
+      },
+      confirmLeave: async () =>
+        !hasUnsaved.current ||
+        confirm({
+          title: 'Leave without saving?',
+          message: 'Your changes on this page will be lost.',
+          confirmLabel: 'Leave page',
+          cancelLabel: 'Stay',
+          tone: 'danger',
+        }),
+    }),
+    [confirm]
+  );
+
+  // Catches the click before the link does, so every link is covered.
+  const handleLinkClick = async (event) => {
+    const link = hasUnsaved.current && internalLink(event);
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenu();
+    if (await unsavedChanges.confirmLeave()) navigate(link.pathname + link.search + link.hash);
+  };
 
   // A new screen starts at the top, with the drawer out of the way.
   useEffect(() => {
@@ -21,7 +65,8 @@ export const MainLayout = () => {
   }, [pathname]);
 
   return (
-    <div className="bg-[#f5f8fe] max-lg:min-h-dvh lg:flex lg:h-screen">
+    <UnsavedChangesContext.Provider value={unsavedChanges}>
+    <div className="bg-[#f5f8fe] max-lg:min-h-dvh lg:flex lg:h-screen" onClickCapture={handleLinkClick}>
       <Sidebar isOpen={isMenuOpen} onClose={closeMenu} />
       <div className="flex min-w-0 flex-col lg:flex-1 lg:overflow-hidden">
         <Header isMenuOpen={isMenuOpen} onOpenMenu={() => setIsMenuOpen(true)} />
@@ -30,5 +75,6 @@ export const MainLayout = () => {
         </main>
       </div>
     </div>
+    </UnsavedChangesContext.Provider>
   );
 };

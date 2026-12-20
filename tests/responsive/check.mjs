@@ -31,6 +31,7 @@ const SIZES = [
   { name: '768', width: 768, height: 1024 }, // small tablet
   { name: '1024', width: 1024, height: 768, desktop: true }, // first desktop size
   { name: '1280', width: 1280, height: 800, desktop: true },
+  { name: '1440', width: 1440, height: 900, desktop: true },
 ].filter((s) => !wantedSizes || wantedSizes.includes(s.name));
 
 const click = (role, name, nth = 0) => (page) => page.getByRole(role, { name }).nth(nth).click();
@@ -54,14 +55,23 @@ const SCREENS = [
     drawer: button('Open menu'), account: button(/Priyanka/) } },
   { name: 'pending-salons', path: '/pending-salons', content: 'tbody tr', open: {
     review: button('Review'),
-    reject: steps(button('Review'), button('Reject')) } },
+    reject: steps(button('Review'), button('Reject')),
+    approve: steps(button('Review'), button(/^Approve/)) } },
   { name: 'salons', path: '/salons', content: 'tbody tr', open: {
-    menu: menu(), details: menu('View Details'), confirm: menu(/Deactivate/) } },
+    menu: menu(), details: button('View'), confirm: menu(/Deactivate/), reminder: steps(
+      (page) => page.getByTitle('More actions').nth(1).click(),
+      click('menuitem', /Payment Reminder/),
+    ) } },
   { name: 'users', path: '/users', content: 'tbody tr', open: {
     edit: button('Edit'), create: button(/^Create/), menu: menu(), delete: menu('Delete') } },
   { name: 'rm-management', path: '/rm-management', content: 'tbody tr', open: {
-    view: button('View'), edit: button('Edit'), move: button('Move salons') } },
-  { name: 'appointments', path: '/appointments', content: 'tbody tr', open: { view: button('View') } },
+    view: button('View'), edit: button('Edit'), move: menu('Move salons') } },
+  { name: 'appointments', path: '/appointments', content: 'tbody tr', open: {
+    view: button('View'),
+    'wrong-dates': async (page) => {
+      await page.getByLabel('From').fill('2026-12-20');
+      await page.getByLabel('To', { exact: true }).fill('2026-12-01');
+    } } },
   { name: 'career-applications', path: '/career-applications', content: 'tbody tr', open: {
     view: button('View'), update: button('Update') } },
   { name: 'partner-requests', path: '/partner-requests', content: 'tbody tr', open: {
@@ -69,19 +79,24 @@ const SCREENS = [
   { name: 'services', path: '/services', content: 'tbody tr', open: {
     subcategories: button(/Subcategories/), create: button(/Add Category/), menu: menu(), confirm: menu('Delete') } },
   { name: 'products', path: '/products', content: 'tbody tr', open: {
-    create: button(/Add Product/), edit: menu('Edit'),
-    stock: menu('Stock & history') } },
+    create: button(/Add Product/), edit: button('Edit'), stock: button('Stock'),
+    menu: menu(), confirm: menu('Deactivate') } },
   { name: 'product-orders', path: '/product-orders', content: 'tbody tr', open: {
     view: button('View & Update'), shipped: button('View & Update', 1), refund: button('View & Update', 3),
     cancel: steps(
       button('View & Update'),
       (page) => page.getByLabel('Update Order Status').selectOption('cancelled'),
       button('Update Status'),
+    ),
+    delivered: steps(
+      button('View & Update', 1),
+      (page) => page.getByLabel('Update Order Status').selectOption('delivered'),
+      button('Update Status'),
     ) } },
-  { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: button('Edit'), confirm: button('Deactivate') } },
+  { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: button('Edit'), menu: menu(), confirm: menu('Deactivate') } },
   { name: 'banners', path: '/banners', content: 'main li', open: { create: button(/Add Banner/), delete: menu('Delete') } },
   { name: 'notifications', path: '/notifications', content: '[data-testid=campaign-row]', open: {
-    create: button(/New notification/), test: button('Test'), schedule: button('Schedule') } },
+    create: button(/New notification/), test: button('Test'), schedule: menu('Schedule') } },
   { name: 'blog', path: '/blog', content: 'tbody tr' },
   { name: 'blog-new', path: '/blog/new', content: 'main input' },
   { name: 'blog-editor', path: '/blog/post-1/edit', open: { preview: click('tab', 'Preview'), seo: click('tab', /SEO/) } },
@@ -151,6 +166,21 @@ const inspect = ({ desktop, content }) => {
     }
     if (el.tagName === 'TABLE' || el.tagName === 'UL' || el.tagName === 'DIV') {
       if (scrollsX(el) && !el.closest('[data-scroll-x]')) problems.push(`sideways scrolling area: ${label(el)}`);
+    }
+  }
+
+  // A list must show the record, its status and its actions without sideways scrolling.
+  if (desktop) {
+    for (const table of document.querySelectorAll('main table')) {
+      const heads = [...table.querySelectorAll(':scope > thead th')];
+      const actions = heads.find((th) => th.innerText.trim().toLowerCase() === 'actions');
+      if (!actions) continue;
+      const { left, right } = actions.getBoundingClientRect();
+      if (right > vw + 1) problems.push('table actions are out of view');
+      for (const th of [heads[0], ...heads.filter((h) => /status/i.test(h.innerText))]) {
+        const r = th.getBoundingClientRect();
+        if (r.right > left + 1) problems.push(`table column "${th.innerText}" is ${Math.round(r.right - left)}px behind the actions`);
+      }
     }
   }
 
@@ -341,7 +371,50 @@ const checkMenuKeyboard = async () => {
     await context.close();
   }
 };
+
+/** Scrolled down a long post, its save buttons stay in view and cover nothing. */
+const checkEditorBar = async (size) => {
+  const context = await newContext(size, {});
+  const page = await context.newPage();
+  page.setDefaultTimeout(8_000);
+  try {
+    await page.goto(`${origin}/blog/post-1/edit`);
+    const publish = page.getByRole('button', { name: 'Publish now' });
+    await publish.waitFor();
+    const toolbar = page.getByTitle('Heading 2');
+    // Far enough for the toolbar to stick, with the article still on screen.
+    await toolbar.evaluate((el) => {
+      const scroller = window.innerWidth >= 1024 ? document.querySelector('main') : window;
+      scroller.scrollBy(0, el.getBoundingClientRect().top - 40);
+    });
+    await page.waitForTimeout(200);
+    const covered = (locator) => locator.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+    if (await covered(publish)) failures.push(`blog editor @${size.name}: Publish is not visible after scrolling`);
+    // On desktop the toolbar scrolls away with the article.
+    if (!size.desktop && (await covered(toolbar))) failures.push(`blog editor @${size.name}: the toolbar is covered after scrolling`);
+    if (shots) await page.screenshot({ path: join(shots, `blog-editor-scrolled@${size.name}.png`) });
+    // The end of the page is not hidden behind the phone bar.
+    await page.evaluate(() => (window.innerWidth >= 1024 ? document.querySelector('main') : window).scrollTo(0, 1e6));
+    await page.waitForTimeout(200);
+    const overlap = await page.evaluate(() => {
+      const bar = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Publish now').parentElement;
+      const r = bar.getBoundingClientRect();
+      const last = [...document.querySelectorAll('main button, main input, main textarea')].filter((el) => !bar.contains(el)).at(-1);
+      return getComputedStyle(bar).position === 'fixed' && last.getBoundingClientRect().bottom > r.top;
+    });
+    if (overlap) failures.push(`blog editor @${size.name}: the bottom bar covers the end of the page`);
+  } catch (e) {
+    failures.push(`blog editor bar @${size.name}: ${e.message.split('\n')[0]}`);
+  } finally {
+    await context.close();
+  }
+};
 await checkMenuKeyboard();
+await checkEditorBar({ name: '360', width: 360, height: 740 });
+await checkEditorBar({ name: '1280', width: 1280, height: 800, desktop: true });
 
 await browser.close();
 await server.close();

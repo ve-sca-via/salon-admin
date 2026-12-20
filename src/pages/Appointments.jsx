@@ -10,8 +10,20 @@ import { StatusBadge } from '../components/common/Badge';
 import { format } from 'date-fns';
 import { APPOINTMENT_STATUS } from '../config/constants';
 import { usePagination } from '../hooks/usePagination';
+import { IST, formatINR } from '../utils/format';
 import { listState } from '../utils/listState';
 import { buildEstimatedPagination } from '../utils/pagination';
+
+// Bookings are made for salon (Indian) dates, whatever time zone the admin is in.
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: IST });
+
+const salonNameOf = (row) =>
+  row.salons?.business_name ||
+  row.salon?.business_name ||
+  row.salon_name ||
+  row.salons?.name ||
+  row.salon?.name ||
+  (row.salon_id ? `Salon #${row.salon_id}` : 'N/A');
 
 export const Appointments = () => {
   const [statusFilter, setStatusFilter] = useState('');
@@ -23,13 +35,15 @@ export const Appointments = () => {
     dateTo
   );
 
+  const isRangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+
   const query = useGetAllAppointmentsQuery({
     status: statusFilter || undefined,
     page,
     limit: pageSize,
     date_from: dateFrom || undefined,
     date_to: dateTo || undefined,
-  });
+  }, { skip: isRangeInvalid });
   const { data: appointmentsData, tableProps } = listState(query);
 
   const appointments = appointmentsData?.data || appointmentsData || [];
@@ -52,6 +66,11 @@ export const Appointments = () => {
     {
       header: 'Customer',
       mobile: 'title',
+      maxWidth: 'clamp(8rem, 13vw, 18rem)',
+      title: (row) =>
+        [row.profiles?.full_name || row.customer_name, row.profiles?.email || row.customer_email, row.profiles?.phone || row.customer_phone]
+          .filter(Boolean)
+          .join(', '),
       cell: (row) => {
         const customerName = row.profiles?.full_name || row.customer_name || 'Unknown Customer';
         const customerEmail = row.profiles?.email || row.customer_email || '';
@@ -67,14 +86,10 @@ export const Appointments = () => {
     },
     {
       header: 'Salon',
+      maxWidth: 'clamp(8rem, 13vw, 18rem)',
+      title: salonNameOf,
       cell: (row) => {
-        const salonName =
-          row.salons?.business_name ||
-          row.salon?.business_name ||
-          row.salon_name ||
-          row.salons?.name ||
-          row.salon?.name ||
-          (row.salon_id ? `Salon #${row.salon_id}` : 'N/A');
+        const salonName = salonNameOf(row);
         const salonCity =
           row.salons?.city || row.salon?.city || row.salon_city || row.salons?.address || '';
 
@@ -87,31 +102,9 @@ export const Appointments = () => {
       },
     },
     {
-      header: 'Services',
-      cell: (row) => {
-        const services = Array.isArray(row.services) ? row.services : [];
-        const serviceNames = services.map((s) => s.service_name || s.name).filter(Boolean);
-
-        return (
-          <div>
-            <div className="font-medium text-gray-900">
-              {serviceNames.length > 0 ? (
-                <>
-                  {serviceNames[0]}
-                  {serviceNames.length > 1 && (
-                    <span className="text-xs text-gray-500"> +{serviceNames.length - 1} more</span>
-                  )}
-                </>
-              ) : (
-                `${services.length} service${services.length !== 1 ? 's' : ''}`
-              )}
-            </div>
-            <div className="text-sm text-gray-500">
-              ₹{row.final_amount || row.total_amount || 0}
-            </div>
-          </div>
-        );
-      },
+      header: 'Status',
+      mobile: 'corner',
+      cell: (row) => <StatusBadge status={row.status} />,
     },
     {
       header: 'Date & Time',
@@ -127,9 +120,8 @@ export const Appointments = () => {
       ),
     },
     {
-      header: 'Status',
-      mobile: 'corner',
-      cell: (row) => <StatusBadge status={row.status} />,
+      header: 'Amount',
+      cell: (row) => formatINR(row.final_amount || row.total_amount || 0),
     },
     {
       header: 'Actions',
@@ -155,10 +147,10 @@ export const Appointments = () => {
       <PageHeader title="Appointments" subtitle="Manage all appointments" />
 
       <Card flush>
-        <div className="grid grid-cols-2 gap-2 mb-3 md:flex md:gap-4 lg:mb-6">
+        <div className="grid grid-cols-2 gap-2 mb-3 md:flex md:items-end md:gap-3 lg:mb-6">
           <div className="max-md:col-span-2 md:w-48">
             <Select
-              aria-label="Status"
+              label="Status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               options={[
@@ -171,27 +163,35 @@ export const Appointments = () => {
               ]}
             />
           </div>
-          {/* iPhones show an empty date field as a blank box, so it needs a visible label there. */}
-          <div className="min-w-0 md:w-48">
-            <span className="mb-0.5 block text-xs text-gray-500 md:hidden">From</span>
-            <Input
-              type="date"
-              aria-label="From date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-            />
+          <div className="min-w-0 md:w-44">
+            <Input type="date" label="From" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
           </div>
-          <div className="min-w-0 md:w-48">
-            <span className="mb-0.5 block text-xs text-gray-500 md:hidden">To</span>
-            <Input
-              type="date"
-              aria-label="To date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-            />
+          <div className="min-w-0 md:w-44">
+            <Input type="date" label="To" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          </div>
+          <div className="flex gap-2 max-md:col-span-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDateFrom(today());
+                setDateTo(today());
+              }}
+            >
+              Today
+            </Button>
+            {hasFilters && (
+              <Button variant="ghost" onClick={clearFilters}>
+                Clear
+              </Button>
+            )}
           </div>
         </div>
 
+        {isRangeInvalid ? (
+          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            The From date is after the To date. Change one of them to see appointments.
+          </p>
+        ) : (
         <Table
           columns={columns}
           {...tableProps}
@@ -201,6 +201,7 @@ export const Appointments = () => {
           pagination={tablePagination}
           onPageChange={onPageChange}
         />
+        )}
       </Card>
 
       <Modal
@@ -221,15 +222,20 @@ export const Appointments = () => {
                 selectedAppointment?.customer_name ||
                 'N/A'}
             </p>
+            {[
+              ['Email', selectedAppointment?.profiles?.email || selectedAppointment?.customer_email],
+              ['Phone', selectedAppointment?.profiles?.phone || selectedAppointment?.customer_phone],
+            ].map(([label, value]) => value && (
+              <p key={label}>
+                <strong>{label}:</strong> {value}
+              </p>
+            ))}
             <p>
               <strong>Service(s):</strong> {serviceList}
             </p>
             <p>
               <strong>Salon:</strong>{' '}
-              {selectedAppointment?.salons?.business_name ||
-                selectedAppointment?.salon?.business_name ||
-                selectedAppointment?.salon_name ||
-                'N/A'}
+              {selectedAppointment ? salonNameOf(selectedAppointment) : 'N/A'}
             </p>
             <p>
               <strong>Date:</strong>{' '}

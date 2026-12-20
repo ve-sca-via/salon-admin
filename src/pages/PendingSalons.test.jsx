@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../test/mswServer';
+import { answerConfirm } from '../test/confirm';
 import { renderPage } from '../test/renderPage';
 import { salonApi } from '../services/api/salonApi';
 import { PendingSalons } from './PendingSalons';
@@ -62,5 +63,53 @@ describe('PendingSalons', () => {
     await user.click(screen.getAllByRole('button', { name: /next/i })[0]);
     expect(await screen.findByText('Request 0')).toBeInTheDocument();
     expect(screen.queryByText('All caught up!')).toBeNull();
+  });
+
+  it('approves only after showing who is approved and the fee', async () => {
+    const user = userEvent.setup();
+    const approvals = [];
+    server.use(
+      http.post(`${REQUESTS}/:id/approve`, async ({ request: req }) => {
+        approvals.push(await req.json());
+        return HttpResponse.json({ data: {} });
+      })
+    );
+    renderPage(<PendingSalons />, [salonApi]);
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Approve Salon' }));
+    const standard = await answerConfirm(user, 'Approve Request 0?', 'Cancel');
+    expect(standard).toHaveTextContent('asha@example.com');
+    expect(standard).toHaveTextContent('the standard salon fee');
+    expect(standard).toHaveTextContent(/link is emailed/);
+    expect(approvals).toEqual([]);
+
+    await user.type(screen.getByLabelText(/Custom Registration Fee/), '1500');
+    await user.click(screen.getByRole('button', { name: 'Approve Salon' }));
+    const custom = await answerConfirm(user, 'Approve Request 0?', 'Approve salon');
+    expect(custom).toHaveTextContent('₹1,500 (custom)');
+    await waitFor(() => expect(approvals).toHaveLength(1));
+  });
+
+  it('does not promise an email for a business buyer', async () => {
+    const user = userEvent.setup();
+    requests = [{ ...request(0), request_type: 'regular_buyer' }];
+    renderPage(<PendingSalons />, [salonApi]);
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.click(screen.getByRole('button', { name: 'Approve Buyer' }));
+    const dialog = await answerConfirm(user, 'Approve Request 0?', 'Cancel');
+    expect(dialog).not.toHaveTextContent(/link is emailed/);
+    expect(dialog).toHaveTextContent('the standard business buyer fee');
+  });
+
+  it('keeps the notes and fee when going to Reject and back', async () => {
+    const user = userEvent.setup();
+    renderPage(<PendingSalons />, [salonApi]);
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.type(screen.getByLabelText(/Custom Registration Fee/), '1500');
+    await user.type(screen.getByLabelText(/Approval Notes/), 'Looks good');
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByLabelText(/Custom Registration Fee/)).toHaveValue(1500);
+    expect(screen.getByLabelText(/Approval Notes/)).toHaveValue('Looks good');
   });
 });

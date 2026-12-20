@@ -12,6 +12,7 @@ import { toast } from 'react-toastify';
 import { Table } from '../components/common/Table';
 import { PageHeader } from '../components/common/PageHeader';
 import { usePagination } from '../hooks/usePagination';
+import { useStatusCounts } from '../hooks/useStatusCounts';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { hasChanges } from '../utils/hasChanges';
 import { listState } from '../utils/listState';
@@ -83,8 +84,7 @@ export const CareerApplications = () => {
     setSearchInput('');
     setSearch('');
   };
-  // A number that did not load is never shown as 0.
-  const tile = (value) => (listData ? value : '—');
+  const counts = useStatusCounts(useGetCareerApplicationsQuery, ['pending', 'shortlisted', 'hired'], search);
 
   const handleViewDetails = (application) => {
     setSelectedApplication(application);
@@ -115,6 +115,8 @@ export const CareerApplications = () => {
     {
       header: 'Applicant',
       mobile: 'title',
+      maxWidth: 'clamp(10rem, 22vw, 26rem)',
+      title: (application) => [application.full_name, application.email, application.phone].filter(Boolean).join(', '),
       cell: (application) => (
         <div>
           <div className="font-medium text-gray-900">{application.full_name}</div>
@@ -124,16 +126,16 @@ export const CareerApplications = () => {
       ),
     },
     {
-      header: 'Applied On',
-      cell: (application) => formatDate(application.created_at),
-    },
-    {
       header: 'Status',
       cell: (application) => (
         <span className={`px-2 py-1 inline-flex text-xs font-semibold rounded-full ${STATUS_COLORS[application.status]}`}>
           {STATUS_OPTIONS.find((s) => s.value === application.status)?.label || application.status}
         </span>
       ),
+    },
+    {
+      header: 'Applied On',
+      cell: (application) => formatDate(application.created_at),
     },
     {
       header: 'Actions',
@@ -184,22 +186,22 @@ export const CareerApplications = () => {
       </div>
 
       <StatStrip
-        isLoading={tableProps.isLoading}
+        isLoading={counts.isLoading}
         items={[
-          { label: 'Total', value: tile(listData?.total ?? applications.length) },
+          { label: 'Total', value: counts.total },
           {
             label: 'Pending',
-            value: tile(applications.filter((item) => item.status === 'pending').length),
+            value: counts.pending,
             className: 'text-yellow-600',
           },
           {
             label: 'Shortlisted',
-            value: tile(applications.filter((item) => item.status === 'shortlisted').length),
+            value: counts.shortlisted,
             className: 'text-green-600',
           },
           {
             label: 'Hired',
-            value: tile(applications.filter((item) => item.status === 'hired').length),
+            value: counts.hired,
             className: 'text-emerald-600',
           },
         ]}
@@ -221,6 +223,10 @@ export const CareerApplications = () => {
       {showDetailsModal && selectedApplication && (
         <ApplicationDetailsModal
           application={selectedApplication}
+          onUpdateStatus={() => {
+            setShowDetailsModal(false);
+            setShowUpdateModal(true);
+          }}
           onClose={() => {
             setShowDetailsModal(false);
             setSelectedApplication(null);
@@ -258,7 +264,7 @@ export const CareerApplications = () => {
 };
 
 // Application Details Modal Component
-const ApplicationDetailsModal = ({ application, onClose, onDownload }) => {
+const ApplicationDetailsModal = ({ application, onClose, onDownload, onUpdateStatus }) => {
   const InfoRow = ({ label, value }) => (
     <div>
       <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">{label}</label>
@@ -267,7 +273,18 @@ const ApplicationDetailsModal = ({ application, onClose, onDownload }) => {
   );
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Application Details" size="lg">
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title="Application Details"
+      size="lg"
+      footer={
+        <div className="form-actions">
+          <ModalCloseButton>Close</ModalCloseButton>
+          <Button onClick={onUpdateStatus}>Update status</Button>
+        </div>
+      }
+    >
       <div className="space-y-5">
         {/* Application Header with Number and Status */}
         <div className="flex items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-gray-200">

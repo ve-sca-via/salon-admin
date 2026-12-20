@@ -373,6 +373,8 @@ export const Users = () => {
       header: 'Name',
       mobile: 'title',
       accessorKey: 'full_name',
+      maxWidth: 'clamp(8rem, 14vw, 22rem)',
+      title: (row) => [row.full_name, displayEmail(row.email, row.phone)].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.full_name || 'N/A'}</div>
@@ -383,6 +385,7 @@ export const Users = () => {
     {
       header: 'Role',
       accessorKey: 'user_role',
+      wrap: true,
       cell: (row) => (
         <Badge variant={getRoleBadgeColor(row.user_role)}>
           {ROLE_LABELS[row.user_role] || row.user_role}

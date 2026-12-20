@@ -191,7 +191,8 @@ describe('Coupons (admin)', () => {
     renderPage();
     await screen.findByText('SAVE20');
 
-    await user.click(screen.getByRole('button', { name: /deactivate/i }));
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
     await answerConfirm(user, 'Deactivate SAVE20?', 'Deactivate coupon');
 
     await waitFor(() => {
@@ -207,11 +208,29 @@ describe('Coupons (admin)', () => {
     });
   });
 
+  it('turns an inactive coupon back on from the menu, without asking', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('SAVE20');
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Deactivate coupon');
+    await screen.findByText('Inactive', { selector: 'tr *' });
+
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Activate' }));
+    await waitFor(() => {
+      const patch = requestLog.find((r) => r.method === 'PATCH');
+      expect(patch?.body).toEqual({ is_active: true });
+    });
+  });
+
   it('sends nothing when the deactivation is cancelled', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('SAVE20');
-    await user.click(screen.getByRole('button', { name: /deactivate/i }));
+    await user.click(screen.getByRole('button', { name: 'Actions for SAVE20' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Deactivate' }));
     await answerConfirm(user, 'Deactivate SAVE20?', 'Cancel');
     expect(requestLog).toEqual([]);
   });

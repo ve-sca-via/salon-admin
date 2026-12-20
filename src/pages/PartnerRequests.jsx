@@ -11,6 +11,7 @@ import { toast } from 'react-toastify';
 import { Table } from '../components/common/Table';
 import { PageHeader } from '../components/common/PageHeader';
 import { usePagination } from '../hooks/usePagination';
+import { useStatusCounts } from '../hooks/useStatusCounts';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { hasChanges } from '../utils/hasChanges';
 import { listState } from '../utils/listState';
@@ -80,8 +81,7 @@ export const PartnerRequests = () => {
     setSearchInput('');
     setSearch('');
   };
-  // A number that did not load is never shown as 0.
-  const tile = (value) => (listData ? value : '—');
+  const counts = useStatusCounts(useGetPartnerRequestsQuery, ['new', 'contacted', 'approved'], search);
 
   const handleViewDetails = (request) => {
     setSelectedRequest(request);
@@ -97,6 +97,8 @@ export const PartnerRequests = () => {
     {
       header: 'Vendor',
       mobile: 'title',
+      maxWidth: 'clamp(10rem, 18vw, 24rem)',
+      title: (request) => [request.shop_name, request.owner_name, request.phone].filter(Boolean).join(', '),
       cell: (request) => (
         <div>
           <div className="font-medium text-gray-900">{request.shop_name}</div>
@@ -105,13 +107,6 @@ export const PartnerRequests = () => {
         </div>
       ),
     },
-    { header: 'Shop Type', cell: (request) => request.shop_type },
-    {
-      header: 'Location',
-      mobile: 'wide',
-      cell: (request) => <div className="lg:max-w-xs lg:truncate">{request.location}</div>,
-    },
-    { header: 'Received', cell: (request) => formatDate(request.created_at) },
     {
       header: 'Status',
       mobile: 'corner',
@@ -121,6 +116,15 @@ export const PartnerRequests = () => {
         </span>
       ),
     },
+    { header: 'Shop Type', maxWidth: '10rem', title: (request) => request.shop_type, cell: (request) => request.shop_type },
+    {
+      header: 'Location',
+      mobile: 'wide',
+      maxWidth: 'clamp(9rem, 14vw, 20rem)',
+      title: (request) => request.location,
+      cell: (request) => request.location,
+    },
+    { header: 'Received', cell: (request) => formatDate(request.created_at) },
     {
       header: 'Actions',
       mobile: 'actions',
@@ -170,22 +174,22 @@ export const PartnerRequests = () => {
       </div>
 
       <StatStrip
-        isLoading={tableProps.isLoading}
+        isLoading={counts.isLoading}
         items={[
-          { label: 'Total', value: tile(listData?.total ?? requests.length) },
+          { label: 'Total', value: counts.total },
           {
             label: 'New',
-            value: tile(requests.filter((item) => item.status === 'new').length),
+            value: counts.new,
             className: 'text-yellow-600',
           },
           {
             label: 'Contacted',
-            value: tile(requests.filter((item) => item.status === 'contacted').length),
+            value: counts.contacted,
             className: 'text-blue-600',
           },
           {
             label: 'Qualified',
-            value: tile(requests.filter((item) => item.status === 'approved').length),
+            value: counts.approved,
             className: 'text-emerald-600',
           },
         ]}
@@ -207,6 +211,10 @@ export const PartnerRequests = () => {
       {showDetailsModal && selectedRequest && (
         <RequestDetailsModal
           request={selectedRequest}
+          onUpdateStatus={() => {
+            setShowDetailsModal(false);
+            setShowUpdateModal(true);
+          }}
           onClose={() => {
             setShowDetailsModal(false);
             setSelectedRequest(null);
@@ -241,7 +249,7 @@ export const PartnerRequests = () => {
 };
 
 // Request Details Modal Component
-const RequestDetailsModal = ({ request, onClose }) => {
+const RequestDetailsModal = ({ request, onClose, onUpdateStatus }) => {
   const InfoRow = ({ label, value }) => (
     <div>
       <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">{label}</label>
@@ -250,7 +258,18 @@ const RequestDetailsModal = ({ request, onClose }) => {
   );
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Partner Request Details" size="lg">
+    <Modal
+      isOpen={true}
+      onClose={onClose}
+      title="Partner Request Details"
+      size="lg"
+      footer={
+        <div className="form-actions">
+          <ModalCloseButton>Close</ModalCloseButton>
+          <Button onClick={onUpdateStatus}>Update status</Button>
+        </div>
+      }
+    >
       <div className="space-y-5">
         <div className="flex items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-gray-200">
           <div>

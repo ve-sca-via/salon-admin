@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
+import { ArrowRightLeft } from 'lucide-react';
 import { Card, StatStrip } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Table } from '../components/common/Table';
+import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import {
   useGetAllRMsQuery,
   useReassignRMSalonsMutation,
@@ -90,6 +92,16 @@ export const RMManagement = () => {
       toast.error('Choose the RM who takes over the salons');
       return;
     }
+    const nameOf = (rm) => rm?.profiles?.full_name || 'this RM';
+    const from = nameOf(selectedRM);
+    const to = nameOf(reassignTargets.find((rm) => rm.id === reassignTargetId));
+    // No salon count: the RM's figures count submissions, not salons assigned now.
+    const confirmed = await confirm({
+      title: `Move salons to ${to}?`,
+      message: `Move all salons from ${from} to ${to}?`,
+      confirmLabel: 'Move salons',
+    });
+    if (!confirmed) return;
     try {
       const result = await reassignRMSalons({
         rmId: selectedRM.id,
@@ -148,9 +160,11 @@ export const RMManagement = () => {
 
   const columns = [
     {
-      header: 'RM Details',
+      header: 'RM',
       mobile: 'title',
       accessorKey: 'full_name',
+      maxWidth: 'clamp(9rem, 16vw, 22rem)',
+      title: (row) => [row.profiles?.full_name, row.profiles?.email, row.profiles?.phone].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.profiles?.full_name || 'N/A'}</div>
@@ -160,32 +174,25 @@ export const RMManagement = () => {
       ),
     },
     {
-      header: 'Current Score',
+      header: 'Score',
       accessorKey: 'performance_score',
       cell: (row) => (
-        <div className="flex items-center">
-          <div className="text-2xl font-bold text-blue-600">{row.performance_score || 0}</div>
-          <div className="ml-2 text-sm text-gray-500">points</div>
-        </div>
+        <span className="text-lg font-bold text-blue-600">
+          {row.performance_score || 0} <span className="text-sm font-normal text-gray-500">points</span>
+        </span>
       ),
     },
     {
-      header: 'Performance',
+      header: 'Salons',
       accessorKey: 'id',
       cell: (row) => (
-        <div className="space-y-1">
-          <div className="text-sm">
-            <span className="text-gray-600">Total Salons:</span>
-            <span className="ml-2 font-semibold">{row.total_salons_added || 0}</span>
+        <div>
+          <div>
+            <span className="font-semibold text-green-700">{row.total_approved_salons || 0}</span>
+            {' of '}
+            <span className="font-semibold">{row.total_salons_added || 0}</span> approved
           </div>
-          <div className="text-sm">
-            <span className="text-gray-600">Approved:</span>
-            <span className="ml-2 font-semibold text-green-600">{row.total_approved_salons || 0}</span>
-          </div>
-          <div className="text-sm">
-            <span className="text-gray-600">Pending:</span>
-            <span className="ml-2 font-semibold text-yellow-600">{row.pending_requests_count || 0}</span>
-          </div>
+          <div className="text-gray-500">{row.pending_requests_count || 0} pending</div>
         </div>
       ),
     },
@@ -200,7 +207,7 @@ export const RMManagement = () => {
       mobile: 'actions',
       accessorKey: 'id',
       cell: (row) => (
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -209,19 +216,15 @@ export const RMManagement = () => {
             View
           </Button>
           <Button
-            variant="primary"
+            variant="outline"
             size="sm"
             onClick={() => openEditModal(row)}
           >
             Edit
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openReassignModal(row)}
-          >
-            Move salons
-          </Button>
+          <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.profiles?.full_name || 'this RM'}`} />}>
+            <DropdownItem icon={ArrowRightLeft} label="Move salons" onClick={() => openReassignModal(row)} />
+          </Dropdown>
         </div>
       ),
     },

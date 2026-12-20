@@ -19,10 +19,13 @@ import { buildEstimatedPagination } from '../utils/pagination';
 
 import { AgreementButton } from '../components/salons/AgreementButton';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatINR } from '../utils/format';
 import { listState } from '../utils/listState';
+import { useConfirm } from '../hooks/useConfirm';
 
 export const PendingSalons = () => {
   const { currentPage, onPageChange, offset, pageSize } = usePagination();
+  const confirm = useConfirm();
 
   // RTK Query hooks
   const { data: pendingData, tableProps } = listState(
@@ -51,8 +54,27 @@ export const PendingSalons = () => {
   const [customFee, setCustomFee] = useState('');
   const [processing, setProcessing] = useState(false);
   const { user } = useSelector((state) => state.auth);
+  const isBuyerRequest = selectedRequest?.request_type === 'regular_buyer';
+
+  const confirmApproval = () => {
+    const { business_name: name, owner_email: email } = selectedRequest;
+    const standardFee = `the standard ${isBuyerRequest ? 'business buyer' : 'salon'} fee`;
+    const fee = customFee === '' ? standardFee : Number(customFee) === 0 ? 'waived (₹0)' : `${formatINR(customFee)} (custom)`;
+    return confirm({
+      title: `Approve ${name}?`,
+      message: isBuyerRequest
+        ? `${name} becomes a business buyer. The account is active straight away and the owner logs in with their phone number.`
+        : `${name} is approved and a registration link is emailed to the owner.`,
+      details: [
+        `Owner email: ${email || 'none given'}`,
+        `Registration fee: ${fee}`,
+      ],
+      confirmLabel: isBuyerRequest ? 'Approve buyer' : 'Approve salon',
+    });
+  };
 
   const handleApprove = async () => {
+    if (!(await confirmApproval())) return;
     try {
       setProcessing(true);
       
@@ -86,7 +108,7 @@ export const PendingSalons = () => {
       // Everyone else still gets the emailed registration link, dispatched after the
       // response, so we can't claim it was delivered here. Salons > Resend Approval
       // Email retries it and reports the real SMTP error if it didn't arrive.
-      const successMessage = selectedRequest.request_type === 'regular_buyer'
+      const successMessage = isBuyerRequest
         ? `${selectedRequest.business_name} has been approved! The buyer's account is active - they can log in with their phone number.`
         : `${selectedRequest.business_name} has been approved! Registration email is on its way to the owner.`;
       toast.success(successMessage);
@@ -117,6 +139,7 @@ export const PendingSalons = () => {
 
       toast.success(`${selectedRequest.business_name} has been rejected`);
       setIsRejectModalOpen(false);
+      setIsReviewModalOpen(false);
       setRejectionReason('');
       setSelectedRequest(null);
     } catch (error) {
@@ -132,12 +155,8 @@ export const PendingSalons = () => {
     // must never carry over and be applied to a different account.
     setCustomFee('');
     setApprovalNotes('');
+    setRejectionReason('');
     setIsReviewModalOpen(true);
-  };
-
-  const openRejectModal = (request) => {
-    setSelectedRequest(request);
-    setIsRejectModalOpen(true);
   };
 
   const columns = [
@@ -145,6 +164,8 @@ export const PendingSalons = () => {
       header: 'Salon Details',
       mobile: 'title',
       accessorKey: 'business_name',
+      maxWidth: 'clamp(10rem, 16vw, 22rem)',
+      title: (row) => [row.business_name, row.owner_name, row.owner_email].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
           <div className="flex flex-wrap items-center gap-x-2">
@@ -200,6 +221,8 @@ export const PendingSalons = () => {
     {
       header: 'Submitted By (RM)',
       accessorKey: 'rm_profile',
+      maxWidth: 'clamp(8rem, 13vw, 18rem)',
+      title: (row) => [row.rm_profile?.profiles?.full_name, row.rm_profile?.profiles?.email].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.rm_profile?.profiles?.full_name || 'Unknown'}</div>
@@ -264,7 +287,24 @@ export const PendingSalons = () => {
         title="Review Salon Submission"
         size="xl"
         initialFocus="dialog"
+        isDirty={customFee !== '' || approvalNotes.trim() !== ''}
         isBusy={processing}
+        footer={
+          <div className="form-actions">
+            <ModalCloseButton className="max-sm:hidden" />
+            <Button
+              variant="outline"
+              className="text-red-700!"
+              onClick={() => setIsRejectModalOpen(true)}
+              disabled={processing}
+            >
+              Reject
+            </Button>
+            <Button variant="primary" onClick={handleApprove} disabled={processing}>
+              {processing ? 'Approving...' : isBuyerRequest ? 'Approve Buyer' : 'Approve Salon'}
+            </Button>
+          </div>
+        }
       >
         {selectedRequest && (
           <div className="space-y-4 lg:space-y-6">
@@ -717,67 +757,23 @@ export const PendingSalons = () => {
               </p>
             </div>
 
-            {/* Action Buttons */}
-            <div className="form-actions pt-4 border-t">
-              <Button
-                variant="outline"
-                onClick={() => setIsReviewModalOpen(false)}
-                disabled={processing}
-                className="max-sm:hidden"
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  setIsReviewModalOpen(false);
-                  openRejectModal(selectedRequest);
-                }}
-                disabled={processing}
-              >
-                Reject
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleApprove}
-                disabled={processing}
-              >
-                {processing ? 'Approving...' : (selectedRequest.request_type === 'regular_buyer' ? 'Approve Buyer' : 'Approve Salon')}
-              </Button>
-            </div>
           </div>
         )}
       </Modal>
 
-      {/* Reject Modal */}
+      {/* Opens over the review, so going back finds the notes and fee as they were. */}
       <Modal
         isOpen={isRejectModalOpen}
         onClose={() => {
           setIsRejectModalOpen(false);
           setRejectionReason('');
         }}
-        title="Reject Salon Submission"
+        title={isBuyerRequest ? 'Reject Buyer Submission' : 'Reject Salon Submission'}
         isDirty={rejectionReason.trim() !== ''}
         isBusy={processing}
-      >
-        <div className="space-y-4">
-          <p className="text-gray-600">
-            Please provide a reason for rejecting <strong>{selectedRequest?.business_name}</strong>. 
-            This will be shared with the relationship manager.
-          </p>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Rejection Reason <span className="text-red-500">*</span>
-            </label>
-            <textarea
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent min-h-[120px]"
-              placeholder="Explain why this submission is being rejected..."
-            />
-          </div>
-          <div className="form-actions pt-4 border-t">
-            <ModalCloseButton />
+        footer={
+          <div className="form-actions">
+            <ModalCloseButton>Back</ModalCloseButton>
             <Button
               variant="danger"
               onClick={handleReject}
@@ -785,6 +781,25 @@ export const PendingSalons = () => {
             >
               {processing ? 'Rejecting...' : 'Confirm Rejection'}
             </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-gray-600">
+            Please provide a reason for rejecting <strong>{selectedRequest?.business_name}</strong>. 
+            This will be shared with the relationship manager.
+          </p>
+          <div>
+            <label htmlFor="rejectionReason" className="block text-sm font-medium text-gray-700 mb-2">
+              Rejection Reason <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              id="rejectionReason"
+              value={rejectionReason}
+              onChange={(e) => setRejectionReason(e.target.value)}
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent min-h-[120px]"
+              placeholder="Explain why this submission is being rejected..."
+            />
           </div>
         </div>
       </Modal>

@@ -175,7 +175,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
   ];
 
   return (
-    <div className="p-3 lg:px-6 lg:py-4">
+    <div className="p-3 lg:p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 wrap-anywhere">
           <h3 className="text-base font-semibold text-gray-800">

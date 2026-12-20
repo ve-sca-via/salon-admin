@@ -32,10 +32,19 @@ const MOBILE_CELL = {
 const MOBILE_LABEL =
   'max-lg:before:mb-0.5 max-lg:before:block max-lg:before:text-xs max-lg:before:font-normal max-lg:before:text-gray-500 max-lg:before:content-[attr(data-label)]';
 
+const isActionsColumn = (column) => column.accessor === 'actions' || column.header === 'Actions';
+
+// Desktop: the actions stay in view when a wide table scrolls sideways. The
+// line is a shadow because collapsed table borders do not move with the cell.
+const STICKY = 'lg:sticky lg:right-0 lg:z-10 lg:shadow-[inset_1px_0_0_#e5e7eb]';
+
 /**
  * Rows of a list, with its loading, error and empty states. For a RTK Query
  * list, get isLoading, isRefreshing, error and onRetry from utils/listState.js.
  * Pass `onClearFilters` while a filter is on, so an empty result offers it.
+ *
+ * `column.maxWidth` (any CSS width) cuts long text with "…" on desktop; give
+ * the full text with `column.title(row)`, and show it in the row's dialog too.
  */
 export const Table = ({
   columns,
@@ -109,7 +118,8 @@ export const Table = ({
             {columns.map((column, idx) => (
               <th
                 key={idx}
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                scope="col"
+                className={`bg-gray-50 px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${isActionsColumn(column) ? STICKY : ''}`}
               >
                 {column.header}
               </th>
@@ -121,16 +131,21 @@ export const Table = ({
             const expanded = renderExpanded?.(row);
             return (
               <Fragment key={row.id ?? rowIdx}>
-                <tr className="max-lg:relative max-lg:grid max-lg:grid-flow-dense max-lg:grid-cols-2 max-lg:content-start max-lg:gap-x-3 max-lg:gap-y-2.5 max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:p-3 lg:hover:bg-gray-50">
+                <tr className="group/row max-lg:relative max-lg:grid max-lg:grid-flow-dense max-lg:grid-cols-2 max-lg:content-start max-lg:gap-x-3 max-lg:gap-y-2.5 max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:p-3 lg:hover:bg-gray-50">
                   {columns.map((column, colIdx) => {
                     const place = column.mobile || 'default';
                     const isLabelled = place === 'default' || place === 'wide';
+                    const isActions = isActionsColumn(column);
                     return (
                       <td
                         key={colIdx}
                         data-label={isLabelled ? column.header : undefined}
-                        className={`text-sm text-gray-900 max-lg:min-w-0 max-lg:wrap-anywhere lg:px-6 lg:py-4 ${
-                          column.accessor === 'actions' || column.wrap ? '' : 'lg:whitespace-nowrap'
+                        title={column.title?.(row) || undefined}
+                        style={column.maxWidth ? { '--cell-max': column.maxWidth } : undefined}
+                        className={`text-sm text-gray-900 max-lg:min-w-0 max-lg:wrap-anywhere lg:px-4 lg:py-3 ${
+                          column.wrap ? '' : 'lg:whitespace-nowrap'
+                        } ${isActions ? `${STICKY} lg:bg-white lg:group-hover/row:bg-gray-50` : ''} ${
+                          column.maxWidth ? 'lg:max-w-(--cell-max) lg:truncate lg:[&_div]:truncate' : ''
                         } ${MOBILE_CELL[place]} ${isLabelled ? MOBILE_LABEL : ''} ${
                           place === 'title' ? titleInset : ''
                         } ${place === 'title' && hasThumb ? 'max-lg:min-h-12 max-lg:pl-15' : ''}`}

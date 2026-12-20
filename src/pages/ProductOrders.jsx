@@ -19,6 +19,7 @@ import { usePagination } from '../hooks/usePagination';
 import { paginateClient, buildTablePagination } from '../utils/pagination';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDateTime, formatINR } from '../utils/format';
 import { listState } from '../utils/listState';
 
 // Mirrors ALLOWED_TRANSITIONS in backend product_order_service.py. `paid` is
@@ -61,6 +62,9 @@ const EVENT_LABELS = {
 /** A cancelled order whose payment went through and hasn't been refunded yet. */
 const isRefundOwed = (order) => order?.status === 'cancelled' && order?.payment_status === 'completed';
 
+// Not an order status: a filter of its own in the status list.
+const REFUND_NEEDED = 'refund_needed';
+
 const SOURCE_LABELS = { admin: 'Admin', delivery_webhook: 'Courier', system: 'System' };
 
 const EMPTY_SHIPMENT = { courier_name: '', tracking_number: '', tracking_url: '' };
@@ -76,7 +80,8 @@ const describeEvent = (e) => {
 
 export const ProductOrders = () => {
   const [statusFilter, setStatusFilter] = useState('');
-  const { currentPage, onPageChange, pageSize } = usePagination(statusFilter);
+  const [search, setSearch] = useState('');
+  const { currentPage, onPageChange, pageSize } = usePagination(statusFilter, search);
   const confirm = useConfirm();
   const { data: ordersData, tableProps } = listState(useGetAllProductOrdersQuery());
   const [updateOrderStatus, { isLoading: isUpdatingStatus }] = useUpdateProductOrderStatusMutation();
@@ -132,8 +137,16 @@ export const ProductOrders = () => {
     });
   };
 
+  const confirmDelivered = () =>
+    confirm({
+      title: `Mark order ${selectedOrder.order_number} as delivered?`,
+      message: 'This is final and the customer may be notified.',
+      confirmLabel: 'Mark delivered',
+    });
+
   const handleUpdateStatus = async () => {
     if (newStatus === 'cancelled' && !(await confirmCancel())) return;
+    if (newStatus === 'delivered' && !(await confirmDelivered())) return;
     try {
       const res = await updateOrderStatus({
         orderId: selectedOrder.id,
@@ -187,9 +200,26 @@ export const ProductOrders = () => {
     }
   };
 
-  const filteredOrders = statusFilter
-    ? orders.filter((order) => order.status === statusFilter)
-    : orders;
+  const matchesSearch = (order) => {
+    const text = search.trim().toLowerCase();
+    if (!text) return true;
+    const { full_name, phone } = order.profiles || {};
+    // Phones are stored as +91…, and people type them with spaces.
+    const digits = text.replace(/[\s-]/g, '');
+    return (
+      [order.order_number, full_name].some((value) => value?.toLowerCase().includes(text)) ||
+      Boolean(phone?.includes(digits))
+    );
+  };
+  const matchesStatus = (order) =>
+    statusFilter === REFUND_NEEDED ? isRefundOwed(order) : !statusFilter || order.status === statusFilter;
+  const filteredOrders = orders.filter((order) => matchesStatus(order) && matchesSearch(order));
+  const refundCount = orders.filter(isRefundOwed).length;
+  const hasFilters = Boolean(statusFilter || search.trim());
+  const clearFilters = () => {
+    setStatusFilter('');
+    setSearch('');
+  };
 
   const paginatedOrders = paginateClient(filteredOrders, currentPage, pageSize);
   const tablePagination = buildTablePagination(
@@ -211,17 +241,41 @@ export const ProductOrders = () => {
 
   const columns = [
     {
-      header: 'Order #',
+      header: 'Order',
       mobile: 'title',
       cell: (row) => (
-        <div className="font-medium text-gray-900">
-          {row.order_number}
+        <div>
+          <div className="font-medium text-gray-900">{row.order_number}</div>
+          <div className="text-sm text-gray-500">{formatDateTime(row.created_at)}</div>
+        </div>
+      ),
+    },
+    {
+      header: 'Status',
+      cell: (row) => (
+        <div>
+          <StatusBadge status={row.status} />
+          {isRefundOwed(row) && (
+            <div className="mt-1">
+              <Badge variant="danger" size="sm">Refund needed</Badge>
+            </div>
+          )}
+          {row.payment_status === 'refunded' && (
+            <div className="mt-1">
+              <Badge variant="default" size="sm">Refunded</Badge>
+            </div>
+          )}
+          {row.tracking_number && (
+            <div className="mt-1 text-xs text-gray-500">AWB {row.tracking_number}</div>
+          )}
         </div>
       ),
     },
     {
       header: 'Customer',
       mobile: 'wide',
+      maxWidth: 'clamp(11rem, 20vw, 24rem)',
+      title: (row) => [row.profiles?.full_name, row.profiles?.phone].filter(Boolean).join(', '),
       cell: (row) => {
         const profile = row.profiles || {};
         const role = profile.user_role || 'customer';
@@ -255,36 +309,7 @@ export const ProductOrders = () => {
       header: 'Amount',
       cell: (row) => (
         <div className="font-medium text-gray-900">
-          ₹{row.total_amount.toLocaleString()}
-        </div>
-      ),
-    },
-    {
-      header: 'Date',
-      cell: (row) => (
-        <div className="text-sm text-gray-500">
-          {format(new Date(row.created_at), 'MMM dd, yyyy HH:mm')}
-        </div>
-      ),
-    },
-    {
-      header: 'Status',
-      cell: (row) => (
-        <div>
-          <StatusBadge status={row.status} />
-          {isRefundOwed(row) && (
-            <div className="mt-1">
-              <Badge variant="danger" size="sm">Refund needed</Badge>
-            </div>
-          )}
-          {row.payment_status === 'refunded' && (
-            <div className="mt-1">
-              <Badge variant="default" size="sm">Refunded</Badge>
-            </div>
-          )}
-          {row.tracking_number && (
-            <div className="mt-1 text-xs text-gray-500">AWB {row.tracking_number}</div>
-          )}
+          {formatINR(row.total_amount)}
         </div>
       ),
     },
@@ -306,17 +331,27 @@ export const ProductOrders = () => {
       <PageHeader title="Product Orders" subtitle="View and manage customer product orders" />
 
       <Card flush>
-        <div className="mb-3 lg:mb-6">
+        <div className="mb-3 flex gap-2 md:gap-4 lg:mb-6">
+          <Input
+            type="search"
+            aria-label="Search orders"
+            placeholder="Order number, name or phone"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="md:max-w-96"
+          />
+          <div className="w-36 shrink-0 md:w-52">
           <Select
             aria-label="Status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             options={[
               { value: '', label: 'All Statuses' },
+              { value: REFUND_NEEDED, label: ordersData ? `Refund needed (${refundCount})` : 'Refund needed' },
               ...ORDER_STATUS_OPTIONS
             ]}
-            className="md:w-48"
           />
+          </div>
         </div>
 
         <Table
@@ -325,8 +360,8 @@ export const ProductOrders = () => {
           {...tableProps}
           pagination={tablePagination}
           onPageChange={onPageChange}
-          emptyText={statusFilter ? 'No orders with this status' : 'No product orders yet'}
-          onClearFilters={statusFilter ? () => setStatusFilter('') : undefined}
+          emptyText={hasFilters ? 'No orders match your filters' : 'No product orders yet'}
+          onClearFilters={hasFilters ? clearFilters : undefined}
         />
       </Card>
 
@@ -334,7 +369,7 @@ export const ProductOrders = () => {
       <Modal
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}
-        title="Order Details"
+        title={selectedOrder ? `Order ${selectedOrder.order_number}` : 'Order Details'}
         size="lg"
         initialFocus="dialog"
         isBusy={isUpdatingStatus || isSavingShipment || isMarkingRefunded}

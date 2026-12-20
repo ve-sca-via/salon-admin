@@ -11,6 +11,7 @@
  * Backend + contract: backend/docs/NOTIFICATIONS_FEATURE_PLAN.md.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { Clock, Trash2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
 
@@ -20,6 +21,7 @@ import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Input } from '../components/common/FormElements';
 import { ErrorState } from '../components/common/ErrorState';
+import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Pagination } from '../components/common/Pagination';
 import { CampaignEditor } from '../components/notifications/CampaignEditor';
@@ -294,7 +296,7 @@ const Notifications = () => {
                     ) : null}
                     <Stats campaign={c} />
                   </div>
-                  <div className="flex flex-wrap gap-1.5 max-lg:*:grow max-lg:*:basis-[30%] max-lg:*:whitespace-nowrap lg:justify-end">
+                  <div className="flex items-center gap-1.5 max-lg:*:flex-1 max-lg:*:whitespace-nowrap max-lg:*:px-2 lg:flex-wrap lg:justify-end">
                     {editable(c) ? (
                       <Button onClick={() => setEditor({ open: true, campaign: c, seed: null })} size="sm" variant="outline">
                         Edit
@@ -306,10 +308,6 @@ const Notifications = () => {
                       </Button>
                     ) : null}
                     {c.status === 'draft' ? (
-                      <>
-                        <Button onClick={() => openSchedule(c)} size="sm" variant="outline">
-                          Schedule
-                        </Button>
                         <Button
                           disabled={quietNow}
                           onClick={() => openSendConfirm(c)}
@@ -318,7 +316,6 @@ const Notifications = () => {
                         >
                           Send now
                         </Button>
-                      </>
                     ) : null}
                     {c.status === 'scheduled' ? (
                       <Button disabled={isUnscheduling} onClick={() => handleUnschedule(c)} size="sm" variant="warning">
@@ -331,9 +328,19 @@ const Notifications = () => {
                       </Button>
                     ) : null}
                     {c.status === 'draft' ? (
-                      <Button disabled={isDeleting} onClick={() => handleDelete(c)} size="sm" variant="danger">
-                        Delete
-                      </Button>
+                      <div className="max-lg:flex-none! max-lg:px-0!">
+                        <Dropdown trigger={<DropdownTrigger label={`Actions for ${c.title}`} />}>
+                          <DropdownItem icon={Clock} label="Schedule" onClick={() => openSchedule(c)} />
+                          <DropdownDivider />
+                          <DropdownItem
+                            icon={Trash2}
+                            label="Delete"
+                            variant="error"
+                            disabled={isDeleting}
+                            onClick={() => handleDelete(c)}
+                          />
+                        </Dropdown>
+                      </div>
                     ) : null}
                   </div>
                 </li>
