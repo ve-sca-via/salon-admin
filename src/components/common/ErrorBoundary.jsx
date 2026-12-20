@@ -19,6 +19,7 @@
 
 import React from 'react';
 import { AlertTriangle, RefreshCw, Home, ArrowLeft } from 'lucide-react';
+import { reportCrash } from '../../utils/reportCrash';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -48,10 +49,8 @@ class ErrorBoundary extends React.Component {
       errorCount: state.errorCount + 1,
     }));
 
-    // Log to error tracking service in production
     if (import.meta.env.PROD) {
-      // TODO: Send to Sentry, LogRocket, or similar
-      // logErrorToService(error, errorInfo);
+      reportCrash(error, errorInfo?.componentStack);
     }
   }
 
