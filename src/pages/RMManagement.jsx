@@ -1,19 +1,29 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { Card } from '../components/common/Card';
+import { ArrowRightLeft } from 'lucide-react';
+import { Card, StatStrip } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
+import { DetailList, DetailSection, EmailLink, PhoneLink } from '../components/common/DetailList';
+import { Input, Select, Textarea } from '../components/common/FormElements';
+import { SearchInput } from '../components/common/SearchInput';
 import { Table } from '../components/common/Table';
+import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import {
   useGetAllRMsQuery,
   useReassignRMSalonsMutation,
   useUpdateRMProfileMutation,
 } from '../services/api/userApi';
 import { usePagination } from '../hooks/usePagination';
-import { buildEstimatedPagination } from '../utils/pagination';
-import { format } from 'date-fns';
+import { buildTablePagination, paginateClient } from '../utils/pagination';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDate, formatDateTime } from '../utils/format';
+import { hasChanges } from '../utils/hasChanges';
+import { listState } from '../utils/listState';
+import { suspendMessage } from '../utils/suspendMessage';
+import { useConfirm } from '../hooks/useConfirm';
 
 function formatDateForInput(dateValue) {
   if (!dateValue) return '';
@@ -21,32 +31,52 @@ function formatDateForInput(dateValue) {
   return str.includes('T') ? str.split('T')[0] : str.slice(0, 10);
 }
 
+const isRmActive = (rm) => rm.profiles?.is_active ?? rm.is_active ?? true;
+
+const matchesSearch = (rm, search) => {
+  const text = search.toLowerCase();
+  const { full_name, email, phone } = rm.profiles || {};
+  const digits = text.replace(/[\s-]/g, '');
+  return (
+    [full_name, email, rm.employee_id].some((value) => value?.toLowerCase().includes(text)) ||
+    Boolean(phone?.includes(digits))
+  );
+};
+
+const editFormOf = (rm) => ({
+  full_name: rm?.profiles?.full_name || rm?.full_name || '',
+  email: rm?.profiles?.email || rm?.email || '',
+  employee_id: rm?.employee_id || '',
+  assigned_territories: Array.isArray(rm?.assigned_territories)
+    ? rm.assigned_territories.join(', ')
+    : (rm?.assigned_territories || ''),
+  joining_date: formatDateForInput(rm?.joining_date),
+  manager_notes: rm?.manager_notes || '',
+  is_active: rm ? isRmActive(rm) : true,
+});
+
 export const RMManagement = () => {
-  // RTK Query hooks
-  const { currentPage, onPageChange, offset, pageSize } = usePagination([]);
-  const { data: rmsData, isLoading } = useGetAllRMsQuery({ limit: pageSize, offset });
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const [search, setSearch] = useState('');
+  const { currentPage, onPageChange, pageSize } = usePagination(search);
+  // Every RM at once: the list endpoint has no search, and the figures and the
+  // "move salons to" picker need all of them anyway.
+  const { data: rmsData, tableProps } = listState(useGetAllRMsQuery({ limit: 500, offset: 0 }));
   const [updateRMProfile, { isLoading: isUpdating }] = useUpdateRMProfileMutation();
   const [reassignRMSalons, { isLoading: isReassigning }] = useReassignRMSalonsMutation();
-  // Every RM, not just this page, for the "move salons to" picker.
-  const { data: allRmsData } = useGetAllRMsQuery({ limit: 500, offset: 0 });
-  
-  const rms = rmsData?.data || rmsData || [];
-  const tablePagination = buildEstimatedPagination(currentPage, rms, pageSize);
-  
+
+  const allRms = rmsData?.data || rmsData || [];
+  const matchingRms = allRms.filter((rm) => matchesSearch(rm, search));
+  const rms = paginateClient(matchingRms, currentPage, pageSize);
+  const tablePagination = buildTablePagination(currentPage, matchingRms.length, pageSize);
+
   const [selectedRM, setSelectedRM] = useState(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
   const [reassignTargetId, setReassignTargetId] = useState('');
-  const [editFormData, setEditFormData] = useState({
-    full_name: '',
-    email: '',
-    employee_id: '',
-    assigned_territories: '',
-    joining_date: '',
-    manager_notes: '',
-    is_active: true,
-  });
+  const [editFormData, setEditFormData] = useState(editFormOf(null));
 
   const openDetailModal = (rm) => {
     setSelectedRM(rm);
@@ -55,22 +85,10 @@ export const RMManagement = () => {
 
   const openEditModal = (rm) => {
     setSelectedRM(rm);
-    setEditFormData({
-      full_name: rm.profiles?.full_name || rm.full_name || '',
-      email: rm.profiles?.email || rm.email || '',
-      employee_id: rm.employee_id || '',
-      assigned_territories: Array.isArray(rm.assigned_territories)
-        ? rm.assigned_territories.join(', ')
-        : (rm.assigned_territories || ''),
-      joining_date: formatDateForInput(rm.joining_date),
-      manager_notes: rm.manager_notes || '',
-      is_active: rm.profiles?.is_active ?? rm.is_active ?? true,
-    });
+    setEditFormData(editFormOf(rm));
     setIsEditModalOpen(true);
   };
 
-  const isRmActive = (rm) => rm.profiles?.is_active ?? rm.is_active ?? true;
-  const allRms = allRmsData?.data || allRmsData || [];
   const reassignTargets = selectedRM
     ? allRms.filter((rm) => rm.id !== selectedRM.id && isRmActive(rm))
     : [];
@@ -88,6 +106,16 @@ export const RMManagement = () => {
       toast.error('Choose the RM who takes over the salons');
       return;
     }
+    const nameOf = (rm) => rm?.profiles?.full_name || 'this RM';
+    const from = nameOf(selectedRM);
+    const to = nameOf(reassignTargets.find((rm) => rm.id === reassignTargetId));
+    // No salon count: the RM's figures count submissions, not salons assigned now.
+    const confirmed = await confirm({
+      title: `Move salons to ${to}?`,
+      message: `Move all salons from ${from} to ${to}?`,
+      confirmLabel: 'Move salons',
+    });
+    if (!confirmed) return;
     try {
       const result = await reassignRMSalons({
         rmId: selectedRM.id,
@@ -107,7 +135,19 @@ export const RMManagement = () => {
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
-    
+
+    if (isRmActive(selectedRM) && !editFormData.is_active) {
+      const name = editFormData.full_name.trim() || 'this RM';
+      const confirmed = await confirm({
+        title: `Deactivate ${name}?`,
+        message: suspendMessage(name),
+        details: ['Their salons stay assigned to them. Use "Move salons" to hand them to another RM.'],
+        confirmLabel: 'Deactivate RM',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+    }
+
     try {
       const updateData = {
         full_name: editFormData.full_name.trim(),
@@ -134,8 +174,11 @@ export const RMManagement = () => {
 
   const columns = [
     {
-      header: 'RM Details',
+      header: 'RM',
+      mobile: 'title',
       accessorKey: 'full_name',
+      maxWidth: 'clamp(9rem, 16vw, 22rem)',
+      title: (row) => [row.profiles?.full_name, row.profiles?.email, row.profiles?.phone].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.profiles?.full_name || 'N/A'}</div>
@@ -145,178 +188,109 @@ export const RMManagement = () => {
       ),
     },
     {
-      header: 'Current Score',
+      header: 'Score',
       accessorKey: 'performance_score',
       cell: (row) => (
-        <div className="flex items-center">
-          <div className="text-2xl font-bold text-blue-600">{row.performance_score || 0}</div>
-          <div className="ml-2 text-sm text-gray-500">points</div>
-        </div>
+        <span className="text-lg font-bold text-blue-600">
+          {row.performance_score || 0} <span className="text-sm font-normal text-gray-500">points</span>
+        </span>
       ),
     },
     {
-      header: 'Performance',
+      header: 'Salons',
       accessorKey: 'id',
       cell: (row) => (
-        <div className="space-y-1">
-          <div className="text-sm">
-            <span className="text-gray-600">Total Salons:</span>
-            <span className="ml-2 font-semibold">{row.total_salons_added || 0}</span>
+        <div>
+          <div>
+            <span className="font-semibold text-green-700">{row.total_approved_salons || 0}</span>
+            {' of '}
+            <span className="font-semibold">{row.total_salons_added || 0}</span> approved
           </div>
-          <div className="text-sm">
-            <span className="text-gray-600">Approved:</span>
-            <span className="ml-2 font-semibold text-green-600">{row.total_approved_salons || 0}</span>
-          </div>
-          <div className="text-sm">
-            <span className="text-gray-600">Pending:</span>
-            <span className="ml-2 font-semibold text-yellow-600">{row.pending_requests_count || 0}</span>
-          </div>
+          <div className="text-gray-500">{row.pending_requests_count || 0} pending</div>
         </div>
       ),
     },
     {
       header: 'Joined',
+      mobile: 'hidden',
       accessorKey: 'created_at',
-      cell: (row) => row.profiles?.created_at ? format(new Date(row.profiles.created_at), 'MMM dd, yyyy') : 'N/A',
+      cell: (row) => formatDate(row.profiles?.created_at),
     },
     {
       header: 'Actions',
+      mobile: 'actions',
       accessorKey: 'id',
       cell: (row) => (
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => openDetailModal(row)}
           >
             View
           </Button>
           <Button
-            variant="primary"
+            variant="outline"
             size="sm"
             onClick={() => openEditModal(row)}
           >
             Edit
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => openReassignModal(row)}
-          >
-            Move salons
-          </Button>
+          <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.profiles?.full_name || 'this RM'}`} />}>
+            <DropdownItem icon={ArrowRightLeft} label="Move salons" onClick={() => openReassignModal(row)} />
+          </Dropdown>
         </div>
       ),
     },
   ];
 
-  // Calculate statistics
-  const totalRMs = rms.length;
-  const totalScore = rms.reduce((sum, rm) => sum + (rm.performance_score || 0), 0);
-  const avgScore = totalRMs > 0 ? (totalScore / totalRMs).toFixed(1) : 0;
-  const topRM = rms.length > 0 
-    ? rms.reduce((max, rm) => (rm.performance_score || 0) > (max.performance_score || 0) ? rm : max, rms[0]) 
-    : null;
+  const totalScore = allRms.reduce((sum, rm) => sum + (rm.performance_score || 0), 0);
+  const topRM = allRms.reduce(
+    (max, rm) => (!max || (rm.performance_score || 0) > (max.performance_score || 0) ? rm : max),
+    null
+  );
+  const tile = (value) => (rmsData ? value : '—');
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Relationship Manager Management</h1>
-          <p className="text-gray-600 mt-1">
-            Monitor RM performance, scores, and salon submissions
-          </p>
-        </div>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Relationship Managers"
+        subtitle="Monitor RM performance, scores, and salon submissions"
+        actions={<Button onClick={() => navigate('/users?create=rm')}>Create RM</Button>}
+      />
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Total RMs</p>
-                <p className="text-3xl font-bold text-gray-900 mt-1">{totalRMs}</p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Total Score</p>
-                <p className="text-3xl font-bold text-gray-900 mt-1">{totalScore}</p>
-              </div>
-              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
-                </svg>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Average Score</p>
-                <p className="text-3xl font-bold text-gray-900 mt-1">{avgScore}</p>
-              </div>
-              <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                </svg>
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Top Performer</p>
-                <p className="text-lg font-bold text-gray-900 mt-1">{topRM?.profiles?.full_name || 'N/A'}</p>
-                <p className="text-sm text-blue-600">{topRM?.performance_score || 0} points</p>
-              </div>
-              <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-                <svg className="w-6 h-6 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-                </svg>
-              </div>
-            </div>
-          </div>
-        </Card>
-      </div>
+      <StatStrip
+        isLoading={tableProps.isLoading}
+        items={[
+          { label: 'Total RMs', value: tile(allRms.length) },
+          { label: 'Total score', value: tile(totalScore), className: 'text-green-600' },
+          { label: 'Average score', value: tile(allRms.length ? (totalScore / allRms.length).toFixed(1) : 0), className: 'text-purple-600' },
+          {
+            label: topRM ? `Top: ${topRM.profiles?.full_name || 'Unnamed'}` : 'Top score',
+            value: tile(topRM?.performance_score || 0),
+            className: 'text-blue-600',
+          },
+        ]}
+      />
 
       {/* RMs Table */}
-      <Card>
-        <div className="p-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-4">All Relationship Managers</h2>
-          {rms.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="text-gray-400 text-5xl mb-4">👥</div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">No RMs Found</h3>
-              <p className="text-gray-600">No relationship managers registered yet</p>
-            </div>
-          ) : (
-            <Table
-              columns={columns}
-              data={rms}
-              isLoading={isLoading}
-              pagination={tablePagination}
-              onPageChange={onPageChange}
-            />
-          )}
-        </div>
+      <Card flush>
+        <SearchInput
+          label="Search relationship managers"
+          placeholder="Name, email, phone or employee ID"
+          value={search}
+          onChange={setSearch}
+          className="mb-3 md:w-96 lg:mb-6"
+        />
+        <Table
+          {...tableProps}
+          columns={columns}
+          data={rms}
+          pagination={tablePagination}
+          onPageChange={onPageChange}
+          emptyText={search ? 'No relationship managers match your search' : 'No relationship managers yet'}
+          onClearFilters={search ? () => setSearch('') : undefined}
+        />
       </Card>
 
       {/* Detail Modal */}
@@ -324,100 +298,51 @@ export const RMManagement = () => {
         isOpen={isDetailModalOpen}
         onClose={() => setIsDetailModalOpen(false)}
         title="RM Details & Performance"
+        footer={
+          <div className="form-actions">
+            <ModalCloseButton>Close</ModalCloseButton>
+          </div>
+        }
       >
         {selectedRM && (
-          <div className="space-y-6">
-            {/* Basic Info */}
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Basic Information</h3>
-              <div className="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
-                <div>
-                  <p className="text-sm text-gray-600">Full Name</p>
-                  <p className="font-medium">{selectedRM.profiles?.full_name || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Email</p>
-                  <p className="font-medium">{selectedRM.profiles?.email || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Phone</p>
-                  <p className="font-medium">{selectedRM.profiles?.phone || 'Not provided'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Employee ID</p>
-                  <p className="font-medium text-blue-600">{selectedRM.employee_id || 'Not assigned'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Joining Date</p>
-                  <p className="font-medium">
-                    {selectedRM.joining_date ? format(new Date(selectedRM.joining_date), 'PPP') : 'Not set'}
-                  </p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-sm text-gray-600">Assigned Territories</p>
-                  <p className="font-medium">
-                    {Array.isArray(selectedRM.assigned_territories) &&
-                    selectedRM.assigned_territories.length > 0
-                      ? selectedRM.assigned_territories.join(', ')
-                      : 'None assigned'}
-                  </p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-sm text-gray-600">Manager Notes</p>
-                  <p className="font-medium whitespace-pre-wrap">
-                    {selectedRM.manager_notes || '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Account Created</p>
-                  <p className="font-medium">
-                    {selectedRM.profiles?.created_at ? format(new Date(selectedRM.profiles.created_at), 'PPP') : 'N/A'}
-                  </p>
-                </div>
-              </div>
-            </div>
+          <div className="space-y-4 lg:space-y-6">
+            <DetailSection title="Basic information">
+              <DetailList
+                rows={[
+                  ['Full name', selectedRM.profiles?.full_name],
+                  ['Employee ID', selectedRM.employee_id || 'Not assigned'],
+                  ['Email', selectedRM.profiles?.email && <EmailLink email={selectedRM.profiles.email} />],
+                  ['Phone', selectedRM.profiles?.phone && <PhoneLink phone={selectedRM.profiles.phone} />],
+                  ['Joining date', formatDate(formatDateForInput(selectedRM.joining_date))],
+                  ['Account created', formatDate(selectedRM.profiles?.created_at)],
+                  ['Assigned territories', selectedRM.assigned_territories?.length ? [].concat(selectedRM.assigned_territories).join(', ') : 'None assigned', { wide: true }],
+                  ['Manager notes', selectedRM.manager_notes, { wide: true }],
+                ]}
+              />
+            </DetailSection>
 
-            {/* Score Information */}
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Score Details</h3>
-              <div className="bg-blue-50 p-6 rounded-lg text-center">
-                <div className="text-5xl font-bold text-blue-600 mb-2">
-                  {selectedRM.performance_score || 0}
-                </div>
-                <div className="text-sm text-gray-600">Current Score Points</div>
-              </div>
-            </div>
-
-            {/* Performance Metrics */}
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Performance Metrics</h3>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="bg-gray-50 p-4 rounded-lg text-center">
-                  <div className="text-2xl font-bold text-gray-900">{selectedRM.total_salons_added || 0}</div>
-                  <div className="text-sm text-gray-600 mt-1">Total Submissions</div>
-                </div>
-                <div className="bg-green-50 p-4 rounded-lg text-center">
-                  <div className="text-2xl font-bold text-green-600">{selectedRM.total_approved_salons || 0}</div>
-                  <div className="text-sm text-gray-600 mt-1">Approved</div>
-                </div>
-                <div className="bg-yellow-50 p-4 rounded-lg text-center">
-                  <div className="text-2xl font-bold text-yellow-600">{selectedRM.pending_requests_count || 0}</div>
-                  <div className="text-sm text-gray-600 mt-1">Pending Review</div>
-                </div>
-              </div>
-            </div>
+            <DetailSection title="Performance">
+              <DetailList
+                rows={[
+                  ['Score', `${selectedRM.performance_score || 0} points`],
+                  ['Submissions', selectedRM.total_salons_added || 0],
+                  ['Approved', selectedRM.total_approved_salons || 0],
+                  ['Pending review', selectedRM.pending_requests_count || 0],
+                ]}
+              />
+            </DetailSection>
 
             {/* Score History Preview */}
             {selectedRM.score_history && selectedRM.score_history.length > 0 && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">Recent Score Activity</h3>
-                <div className="space-y-2 max-h-64 overflow-y-auto">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Recent Score Activity</h3>
+                <div className="space-y-2 sm:max-h-64 sm:overflow-y-auto">
                   {selectedRM.score_history.slice(0, 10).map((entry, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                    <div key={idx} className="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg">
                       <div>
                         <p className="text-sm font-medium text-gray-900">{entry.reason}</p>
                         <p className="text-xs text-gray-500">
-                          {entry.created_at ? format(new Date(entry.created_at), 'PPp') : 'N/A'}
+                          {formatDateTime(entry.created_at)}
                         </p>
                       </div>
                       <div className={`text-lg font-bold ${entry.points_change > 0 ? 'text-green-600' : 'text-red-600'}`}>
@@ -428,10 +353,6 @@ export const RMManagement = () => {
                 </div>
               </div>
             )}
-
-            <div className="flex justify-end pt-4 border-t">
-              <Button onClick={() => setIsDetailModalOpen(false)}>Close</Button>
-            </div>
           </div>
         )}
       </Modal>
@@ -441,134 +362,61 @@ export const RMManagement = () => {
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
         title="Edit RM Profile"
+        isDirty={hasChanges(editFormData, editFormOf(selectedRM))}
+        isBusy={isUpdating}
+        footer={
+          <div className="form-actions">
+            <ModalCloseButton />
+            <Button type="submit" form="rm-form" disabled={isUpdating}>
+              {isUpdating ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </div>
+        }
       >
         {selectedRM && (
-          <form onSubmit={handleEditSubmit} className="space-y-6">
-            {/* Basic Information */}
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Basic Information</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editFormData.full_name}
-                    onChange={(e) => setEditFormData({ ...editFormData, full_name: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Email *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={editFormData.email}
-                    onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Employee ID
-                    <span className="ml-2 text-xs text-gray-500">(Auto-generated)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={editFormData.employee_id || 'Not assigned yet'}
-                    disabled
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-100 text-gray-600 cursor-not-allowed"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    🔒 This field is automatically generated and cannot be edited
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* RM-Specific Fields */}
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">RM-Specific Details</h3>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Assigned Territories
-                  </label>
-                  <input
-                    type="text"
-                    value={editFormData.assigned_territories}
-                    onChange={(e) => setEditFormData({ ...editFormData, assigned_territories: e.target.value })}
-                    placeholder="Mumbai, Pune, Delhi (comma-separated)"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Enter cities/regions separated by commas
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Joining Date
-                    <span className="ml-2 text-xs text-gray-500">(Auto-set on creation)</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={editFormData.joining_date}
-                    disabled
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-100 text-gray-600 cursor-not-allowed"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    🔒 This field is set automatically when the RM is created
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Manager Notes
-                  </label>
-                  <textarea
-                    value={editFormData.manager_notes}
-                    onChange={(e) => setEditFormData({ ...editFormData, manager_notes: e.target.value })}
-                    rows="4"
-                    placeholder="Add notes about this RM's performance, behavior, or other important information..."
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-                  />
-                </div>
-                <div className="flex items-center">
-                  <input
-                    type="checkbox"
-                    id="is_active"
-                    checked={editFormData.is_active}
-                    onChange={(e) => setEditFormData({ ...editFormData, is_active: e.target.checked })}
-                    className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                  />
-                  <label htmlFor="is_active" className="ml-2 text-sm font-medium text-gray-700">
-                    Active Status
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex justify-end gap-3 pt-4 border-t">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setIsEditModalOpen(false)}
-                disabled={isUpdating}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={isUpdating}
-              >
-                {isUpdating ? 'Updating...' : 'Update Profile'}
-              </Button>
-            </div>
+          <form id="rm-form" onSubmit={handleEditSubmit} className="space-y-4">
+            <DetailList
+              rows={[
+                ['Employee ID', selectedRM.employee_id || 'Not assigned yet'],
+                ['Joining date', formatDate(formatDateForInput(selectedRM.joining_date))],
+              ]}
+            />
+            <Input
+              label="Full Name *"
+              required
+              value={editFormData.full_name}
+              onChange={(e) => setEditFormData({ ...editFormData, full_name: e.target.value })}
+            />
+            <Input
+              label="Email *"
+              type="email"
+              required
+              value={editFormData.email}
+              onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+            />
+            <Input
+              label="Assigned Territories"
+              value={editFormData.assigned_territories}
+              onChange={(e) => setEditFormData({ ...editFormData, assigned_territories: e.target.value })}
+              placeholder="Mumbai, Pune, Delhi"
+              help="Cities or regions, separated by commas"
+            />
+            <Textarea
+              label="Manager Notes"
+              rows={4}
+              value={editFormData.manager_notes}
+              onChange={(e) => setEditFormData({ ...editFormData, manager_notes: e.target.value })}
+              placeholder="Notes about this RM's performance or anything else worth recording"
+            />
+            <label className="flex min-h-9 items-center gap-2 text-sm font-medium text-gray-700">
+              <input
+                type="checkbox"
+                checked={editFormData.is_active}
+                onChange={(e) => setEditFormData({ ...editFormData, is_active: e.target.checked })}
+                className="h-4 w-4 rounded border-gray-300"
+              />
+              Active (can sign in)
+            </label>
           </form>
         )}
       </Modal>
@@ -578,6 +426,15 @@ export const RMManagement = () => {
         isOpen={isReassignModalOpen}
         onClose={() => setIsReassignModalOpen(false)}
         title="Move salons to another RM"
+        isBusy={isReassigning}
+        footer={
+          <div className="form-actions">
+            <ModalCloseButton />
+            <Button onClick={handleReassign} disabled={isReassigning || !reassignTargetId}>
+              {isReassigning ? 'Moving...' : 'Move salons'}
+            </Button>
+          </div>
+        }
       >
         {selectedRM && (
           <div className="space-y-4">
@@ -585,42 +442,18 @@ export const RMManagement = () => {
               Every salon assigned to <strong>{selectedRM.profiles?.full_name || 'this RM'}</strong> moves
               to the RM you choose. Their submitted requests and points stay with them.
             </p>
-            <div>
-              <label htmlFor="reassign-target" className="block text-sm font-medium text-gray-700 mb-1">
-                New RM
-              </label>
-              <select
-                id="reassign-target"
-                value={reassignTargetId}
-                onChange={(e) => setReassignTargetId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              >
-                <option value="">Choose an active RM</option>
-                {reassignTargets.map((rm) => (
-                  <option key={rm.id} value={rm.id}>
-                    {rm.profiles?.full_name || rm.employee_id || rm.id}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex justify-end gap-3 pt-4 border-t">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setIsReassignModalOpen(false)}
-                disabled={isReassigning}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                onClick={handleReassign}
-                disabled={isReassigning || !reassignTargetId}
-              >
-                {isReassigning ? 'Moving...' : 'Move salons'}
-              </Button>
-            </div>
+            <Select
+              label="New RM"
+              value={reassignTargetId}
+              onChange={(e) => setReassignTargetId(e.target.value)}
+              options={[
+                { value: '', label: 'Choose an active RM' },
+                ...reassignTargets.map((rm) => ({
+                  value: rm.id,
+                  label: rm.profiles?.full_name || rm.employee_id || rm.id,
+                })),
+              ]}
+            />
           </div>
         )}
       </Modal>

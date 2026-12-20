@@ -134,6 +134,7 @@ export const serviceCategoryApi = createApi({
       }),
       invalidatesTags: (result, error, { categoryId }) => [
         { type: 'Subcategories', id: `PARENT_${categoryId}` },
+        { type: 'Subcategories', id: 'LIST' },
         { type: 'ServiceCategories', id: 'LIST' },
       ],
     }),
@@ -171,7 +172,9 @@ export const serviceCategoryApi = createApi({
         url: `/api/v1/admin/service-categories/subcategories/${subcategoryId}`,
         method: 'delete',
       }),
-      invalidatesTags: [
+      // The open list of a category provides each subcategory's id, not LIST.
+      invalidatesTags: (result, error, subcategoryId) => [
+        { type: 'Subcategories', id: subcategoryId },
         { type: 'Subcategories', id: 'LIST' },
         { type: 'ServiceCategories', id: 'LIST' },
       ],

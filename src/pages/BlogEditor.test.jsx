@@ -19,6 +19,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../test/mswServer';
+import { answerConfirm, withConfirm } from '../test/confirm';
 import { blogApi } from '../services/api/blogApi';
 
 // ---- Mocks (declared before the component import) ----
@@ -118,7 +119,7 @@ function renderEditor() {
   return render(
     <Provider store={store}>
       <MemoryRouter>
-        <BlogEditor />
+        {withConfirm(<BlogEditor />)}
       </MemoryRouter>
     </Provider>
   );
@@ -130,7 +131,6 @@ beforeEach(() => {
   requests = [];
   routeParams = {};
   vi.clearAllMocks();
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -264,6 +264,7 @@ describe('new post', () => {
     await user.type(screen.getByLabelText('Article body'), '<p>Body</p>');
     await user.click(screen.getByRole('button', { name: 'Publish now' }));
 
+    await answerConfirm(user, 'Publish with SEO gaps?', 'Publish anyway');
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0].body.status).toBe('published');
     // published_at must be in the past, or every public read would hide it.
@@ -272,16 +273,28 @@ describe('new post', () => {
 
   it('lets the author back out of publishing when SEO checks fail', async () => {
     const user = userEvent.setup();
-    window.confirm.mockReturnValue(false);
     renderEditor();
 
     await user.type(screen.getByLabelText('Title'), 'Hair Spa Guide');
     await user.type(screen.getByLabelText('Article body'), '<p>Body</p>');
     await user.click(screen.getByRole('button', { name: 'Publish now' }));
+    await answerConfirm(user, 'Publish with SEO gaps?', 'Fix SEO first');
 
     expect(requests).toHaveLength(0);
     // Declining drops the author on the tab that fixes the problem.
     expect(screen.getByRole('tab', { name: /SEO/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens the publish date when Schedule is pressed without one', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.type(screen.getByLabelText('Title'), 'Hair Spa Guide');
+    await user.click(screen.getByRole('button', { name: 'Schedule' }));
+
+    expect(screen.getByRole('tab', { name: /SEO/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Publish at')).toHaveFocus();
+    expect(requests).toHaveLength(0);
   });
 
   it('rejects a schedule date in the past', async () => {
@@ -365,14 +378,13 @@ describe('existing post', () => {
 
     await user.click(screen.getByRole('button', { name: 'Update post' }));
 
-    await waitFor(() => expect(window.confirm).toHaveBeenCalled());
-    expect(window.confirm.mock.calls[0][0]).toContain('/blog/best-hair-spa-in-delhi');
-    expect(window.confirm.mock.calls[0][0]).toContain('/blog/new-slug');
+    const dialog = await answerConfirm(user, "Change this article's URL?", 'Change URL');
+    expect(dialog).toHaveTextContent('/blog/best-hair-spa-in-delhi');
+    expect(dialog).toHaveTextContent('/blog/new-slug');
   });
 
   it('abandons the save when the slug-change warning is declined', async () => {
     const user = userEvent.setup();
-    window.confirm.mockReturnValue(false);
     renderEditor();
     await screen.findByDisplayValue('Best Hair Spa in Delhi');
 
@@ -380,6 +392,7 @@ describe('existing post', () => {
     await user.clear(screen.getByLabelText('Slug'));
     await user.type(screen.getByLabelText('Slug'), 'new-slug');
     await user.click(screen.getByRole('button', { name: 'Update post' }));
+    await answerConfirm(user, "Change this article's URL?", 'Cancel');
 
     expect(requests).toHaveLength(0);
   });
@@ -391,6 +404,7 @@ describe('existing post', () => {
 
     await user.click(screen.getByRole('button', { name: 'Move to draft' }));
 
+    await answerConfirm(user, 'Move this post back to draft?', 'Move to draft');
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]).toMatchObject({ method: 'PUT', id: 'p1', body: { status: 'draft' } });
   });

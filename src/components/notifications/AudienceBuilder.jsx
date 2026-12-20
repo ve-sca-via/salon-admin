@@ -43,7 +43,7 @@ function SalonMultiSelect({ label, salons, selected, onChange, testId }) {
           <p className="p-2 text-xs text-gray-400">No salons match.</p>
         ) : (
           shown.map((s) => (
-            <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-gray-50">
+            <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 max-lg:py-2 text-sm hover:bg-gray-50">
               <input checked={selected.includes(s.id)} onChange={() => toggle(s.id)} type="checkbox" />
               <span className="truncate">{s.business_name}</span>
               {s.city ? <span className="text-xs text-gray-400">{s.city}</span> : null}
@@ -78,7 +78,7 @@ export function AudienceBuilder({ value, onChange, salons }) {
     <div className="space-y-4">
       <div
         aria-live="polite"
-        className="flex items-center justify-between rounded-lg border border-orange-200 bg-orange-50 px-4 py-3"
+        className="flex flex-wrap items-center justify-between gap-x-4 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 sm:px-4 sm:py-3"
         data-testid="audience-count"
       >
         {error ? (
@@ -96,7 +96,7 @@ export function AudienceBuilder({ value, onChange, salons }) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 items-end gap-3 max-sm:*:col-span-2">
         <Input
           label="Cities"
           onChange={(e) => set('cities', e.target.value)}
@@ -175,7 +175,7 @@ export function AudienceBuilder({ value, onChange, salons }) {
         />
       </div>
 
-      <div className="flex flex-wrap gap-5">
+      <div className="flex flex-wrap gap-x-5 gap-y-3">
         <label className="flex items-center gap-2 text-sm">
           <input checked={value.has_cart_items} onChange={(e) => set('has_cart_items', e.target.checked)} type="checkbox" />
           Has services in cart

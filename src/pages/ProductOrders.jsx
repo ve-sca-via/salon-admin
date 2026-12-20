@@ -7,15 +7,23 @@ import {
   useMarkProductOrderRefundedMutation,
 } from '../services/api/productOrderApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
+import { DetailList, DetailSection, PhoneLink } from '../components/common/DetailList';
+import { SearchInput } from '../components/common/SearchInput';
 import { Table } from '../components/common/Table';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge, StatusBadge } from '../components/common/Badge';
-import { format } from 'date-fns';
 import { toast } from 'react-toastify';
 import { usePagination } from '../hooks/usePagination';
 import { paginateClient, buildTablePagination } from '../utils/pagination';
+import { useUrlFilters } from '../hooks/useUrlFilters';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDateTime, formatINR } from '../utils/format';
+import { REFUND_NEEDED, isRefundOwed } from '../utils/orderStatus';
+import { listState } from '../utils/listState';
 
 // Mirrors ALLOWED_TRANSITIONS in backend product_order_service.py. `paid` is
 // only ever set by the payment flow, so it is never offered here.
@@ -34,6 +42,10 @@ const ORDER_STATUS_OPTIONS = [
   { value: 'delivered', label: 'Delivered' },
   { value: 'cancelled', label: 'Cancelled' },
 ];
+
+const FILTERS = {
+  status: (value) => value === REFUND_NEEDED || ORDER_STATUS_OPTIONS.some((o) => o.value === value),
+};
 
 const STATUS_LABELS = Object.fromEntries(ORDER_STATUS_OPTIONS.map((o) => [o.value, o.label]));
 
@@ -54,10 +66,31 @@ const EVENT_LABELS = {
   refunded: 'Marked refunded',
 };
 
-/** A cancelled order whose payment went through and hasn't been refunded yet. */
-const isRefundOwed = (order) => order?.status === 'cancelled' && order?.payment_status === 'completed';
-
 const SOURCE_LABELS = { admin: 'Admin', delivery_webhook: 'Courier', system: 'System' };
+
+const BUYER_TYPES = {
+  vendor: { variant: 'success', label: 'Vendor' },
+  regular_buyer: { variant: 'primary', label: 'Regular Buyer' },
+  relationship_manager: { variant: 'info', label: 'RM' },
+  admin: { variant: 'danger', label: 'Admin' },
+  customer: { variant: 'default', label: 'User' },
+};
+
+const BuyerBadge = ({ role }) => {
+  const { variant, label } = BUYER_TYPES[role] || BUYER_TYPES.customer;
+  return <Badge variant={variant} size="sm">{label}</Badge>;
+};
+
+const ShippingAddress = ({ address }) => {
+  if (!address || typeof address !== 'object') return address || '—';
+  const place = [address.city, address.state].filter(Boolean).join(', ');
+  return (
+    <>
+      {[address.street, [place, address.postal_code].filter(Boolean).join(' '), address.country].filter(Boolean).join('\n')}
+      {address.phone && <span className="block">Contact: <PhoneLink phone={address.phone} /></span>}
+    </>
+  );
+};
 
 const EMPTY_SHIPMENT = { courier_name: '', tracking_number: '', tracking_url: '' };
 
@@ -71,9 +104,12 @@ const describeEvent = (e) => {
 };
 
 export const ProductOrders = () => {
-  const [statusFilter, setStatusFilter] = useState('');
-  const { currentPage, onPageChange, pageSize } = usePagination(statusFilter);
-  const { data: ordersData, isLoading } = useGetAllProductOrdersQuery();
+  const [{ status: statusFilter }, setFilters] = useUrlFilters(FILTERS);
+  const setStatusFilter = (status) => setFilters({ status });
+  const [search, setSearch] = useState('');
+  const { currentPage, onPageChange, pageSize } = usePagination(statusFilter, search);
+  const confirm = useConfirm();
+  const { data: ordersData, tableProps } = listState(useGetAllProductOrdersQuery());
   const [updateOrderStatus, { isLoading: isUpdatingStatus }] = useUpdateProductOrderStatusMutation();
   const [updateShipment, { isLoading: isSavingShipment }] = useUpdateProductOrderShipmentMutation();
   const [markRefunded, { isLoading: isMarkingRefunded }] = useMarkProductOrderRefundedMutation();
@@ -111,7 +147,32 @@ export const ProductOrders = () => {
         .filter(([, v]) => v !== '')
     );
 
+  const confirmCancel = () => {
+    const isPaid = selectedOrder.payment_status === 'completed';
+    const amount = formatINR(selectedOrder.total_amount);
+    return confirm({
+      title: `Cancel order ${selectedOrder.order_number}?`,
+      message: `Order ${selectedOrder.order_number} for ${amount} will be cancelled. This cannot be undone.`,
+      details: isPaid && [
+        restock ? 'The items go back into stock.' : 'The items do not go back into stock.',
+        `This does not refund the customer. You must refund ${amount} in Razorpay, then mark it refunded here.`,
+      ],
+      confirmLabel: 'Cancel order',
+      cancelLabel: 'Keep order',
+      tone: 'danger',
+    });
+  };
+
+  const confirmDelivered = () =>
+    confirm({
+      title: `Mark order ${selectedOrder.order_number} as delivered?`,
+      message: 'This is final and the customer may be notified.',
+      confirmLabel: 'Mark delivered',
+    });
+
   const handleUpdateStatus = async () => {
+    if (newStatus === 'cancelled' && !(await confirmCancel())) return;
+    if (newStatus === 'delivered' && !(await confirmDelivered())) return;
     try {
       const res = await updateOrderStatus({
         orderId: selectedOrder.id,
@@ -131,15 +192,18 @@ export const ProductOrders = () => {
       }
       setIsViewModalOpen(false);
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to update order status');
+      toast.error(getApiErrorMessage(error, 'Failed to update order status'));
     }
   };
 
   const handleMarkRefunded = async () => {
-    if (!window.confirm(
-      `Mark order ${selectedOrder.order_number} as refunded? Do this only after the refund `
-      + 'has gone through in the Razorpay dashboard. This does not send any money.'
-    )) return;
+    const confirmed = await confirm({
+      title: `Mark order ${selectedOrder.order_number} as refunded?`,
+      message:
+        'Do this only after the refund has gone through in the Razorpay dashboard. This does not send any money.',
+      confirmLabel: 'Mark refunded',
+    });
+    if (!confirmed) return;
     try {
       const res = await markRefunded({
         orderId: selectedOrder.id,
@@ -148,7 +212,7 @@ export const ProductOrders = () => {
       setSelectedOrder((prev) => ({ ...prev, ...res.order }));
       toast.success('Refund recorded');
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to record the refund');
+      toast.error(getApiErrorMessage(error, 'Failed to record the refund'));
     }
   };
 
@@ -158,13 +222,30 @@ export const ProductOrders = () => {
       setSelectedOrder((prev) => ({ ...prev, ...res.order }));
       toast.success('Tracking details saved');
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to save tracking details');
+      toast.error(getApiErrorMessage(error, 'Failed to save tracking details'));
     }
   };
 
-  const filteredOrders = statusFilter
-    ? orders.filter((order) => order.status === statusFilter)
-    : orders;
+  const matchesSearch = (order) => {
+    const text = search.trim().toLowerCase();
+    if (!text) return true;
+    const { full_name, phone } = order.profiles || {};
+    // Phones are stored as +91…, and people type them with spaces.
+    const digits = text.replace(/[\s-]/g, '');
+    return (
+      [order.order_number, full_name].some((value) => value?.toLowerCase().includes(text)) ||
+      Boolean(phone?.includes(digits))
+    );
+  };
+  const matchesStatus = (order) =>
+    statusFilter === REFUND_NEEDED ? isRefundOwed(order) : !statusFilter || order.status === statusFilter;
+  const filteredOrders = orders.filter((order) => matchesStatus(order) && matchesSearch(order));
+  const refundCount = orders.filter(isRefundOwed).length;
+  const hasFilters = Boolean(statusFilter || search.trim());
+  const clearFilters = () => {
+    setStatusFilter('');
+    setSearch('');
+  };
 
   const paginatedOrders = paginateClient(filteredOrders, currentPage, pageSize);
   const tablePagination = buildTablePagination(
@@ -186,57 +267,12 @@ export const ProductOrders = () => {
 
   const columns = [
     {
-      header: 'Order #',
+      header: 'Order',
+      mobile: 'title',
       cell: (row) => (
-        <div className="font-medium text-gray-900">
-          {row.order_number}
-        </div>
-      ),
-    },
-    {
-      header: 'Customer',
-      cell: (row) => {
-        const profile = row.profiles || {};
-        const role = profile.user_role || 'customer';
-
-        const roleConfig = {
-          vendor: { variant: 'success', label: 'Vendor' },
-          regular_buyer: { variant: 'primary', label: 'Regular Buyer' },
-          relationship_manager: { variant: 'info', label: 'RM' },
-          admin: { variant: 'danger', label: 'Admin' },
-          customer: { variant: 'default', label: 'User' },
-        };
-
-        const config = roleConfig[role] || roleConfig.customer;
-
-        return (
-          <div className="flex items-center gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="font-medium text-gray-900 truncate">
-                {profile.full_name || 'N/A'}
-              </div>
-              <div className="text-sm text-gray-500">
-                {profile.phone || 'N/A'}
-              </div>
-            </div>
-            <Badge variant={config.variant} size="sm">{config.label}</Badge>
-          </div>
-        );
-      },
-    },
-    {
-      header: 'Amount',
-      cell: (row) => (
-        <div className="font-medium text-gray-900">
-          ₹{row.total_amount.toLocaleString()}
-        </div>
-      ),
-    },
-    {
-      header: 'Date',
-      cell: (row) => (
-        <div className="text-sm text-gray-500">
-          {format(new Date(row.created_at), 'MMM dd, yyyy HH:mm')}
+        <div>
+          <div className="font-medium text-gray-900">{row.order_number}</div>
+          <div className="text-sm text-gray-500">{formatDateTime(row.created_at)}</div>
         </div>
       ),
     },
@@ -247,12 +283,12 @@ export const ProductOrders = () => {
           <StatusBadge status={row.status} />
           {isRefundOwed(row) && (
             <div className="mt-1">
-              <Badge variant="danger" size="sm">Refund needed</Badge>
+              <StatusBadge status="refund_needed" size="sm" />
             </div>
           )}
           {row.payment_status === 'refunded' && (
             <div className="mt-1">
-              <Badge variant="default" size="sm">Refunded</Badge>
+              <StatusBadge status="refunded" size="sm" />
             </div>
           )}
           {row.tracking_number && (
@@ -262,47 +298,84 @@ export const ProductOrders = () => {
       ),
     },
     {
-      header: 'Actions',
+      header: 'Customer',
+      mobile: 'wide',
+      maxWidth: 'clamp(11rem, 20vw, 24rem)',
+      title: (row) => [row.profiles?.full_name, row.profiles?.phone].filter(Boolean).join(', '),
+      cell: (row) => {
+        const profile = row.profiles || {};
+
+        return (
+          <div className="flex items-center gap-3">
+            <div className="flex-1 min-w-0">
+              <div className="font-medium text-gray-900 lg:truncate">
+                {profile.full_name || 'N/A'}
+              </div>
+              <div className="text-sm text-gray-500">
+                {profile.phone || 'N/A'}
+              </div>
+            </div>
+            <BuyerBadge role={profile.user_role} />
+          </div>
+        );
+      },
+    },
+    {
+      header: 'Amount',
       cell: (row) => (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => handleViewOrder(row)}
-        >
-          View & Update
-        </Button>
+        <div className="font-medium text-gray-900">
+          {formatINR(row.total_amount)}
+        </div>
+      ),
+    },
+    {
+      header: 'Actions',
+      mobile: 'actions',
+      cell: (row) => (
+        <div className="flex">
+          <Button size="sm" variant="outline" onClick={() => handleViewOrder(row)}>
+            View & Update
+          </Button>
+        </div>
       ),
     },
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Product Orders</h1>
-          <p className="mt-1 text-sm text-gray-500">View and manage customer product orders</p>
-        </div>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader title="Product Orders" subtitle="View and manage customer product orders" />
 
-      <Card>
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
+      <Card flush>
+        <div className="mb-3 flex gap-2 md:gap-4 lg:mb-6">
+          <SearchInput
+            label="Search orders"
+            placeholder="Order number, name or phone"
+            value={search}
+            onChange={setSearch}
+            className="flex-1 md:max-w-96"
+          />
+          <div className="w-36 shrink-0 md:w-52">
           <Select
+            aria-label="Status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             options={[
               { value: '', label: 'All Statuses' },
+              { value: REFUND_NEEDED, label: ordersData ? `Refund needed (${refundCount})` : 'Refund needed' },
               ...ORDER_STATUS_OPTIONS
             ]}
-            className="md:w-48"
           />
+          </div>
         </div>
 
         <Table
           columns={columns}
           data={paginatedOrders}
-          isLoading={isLoading}
+          {...tableProps}
           pagination={tablePagination}
           onPageChange={onPageChange}
+          emptyText={hasFilters ? 'No orders match your filters' : 'No product orders yet'}
+          onClearFilters={hasFilters ? clearFilters : undefined}
         />
       </Card>
 
@@ -310,13 +383,13 @@ export const ProductOrders = () => {
       <Modal
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}
-        title="Order Details"
+        title={selectedOrder ? `Order ${selectedOrder.order_number}` : 'Order Details'}
         size="lg"
+        initialFocus="dialog"
+        isBusy={isUpdatingStatus || isSavingShipment || isMarkingRefunded}
         footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setIsViewModalOpen(false)}>
-              Close
-            </Button>
+          <div className="form-actions">
+            <ModalCloseButton>Close</ModalCloseButton>
             {canSaveShipmentOnly ? (
               <Button variant="primary" onClick={handleSaveShipment} disabled={isSavingShipment}>
                 {isSavingShipment ? 'Saving...' : 'Save Tracking'}
@@ -334,82 +407,52 @@ export const ProductOrders = () => {
         }
       >
         {selectedOrder && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider">Customer Info</h4>
-                <div className="flex items-center gap-2 mt-1">
-                  <p className="text-sm font-semibold">{selectedOrder.profiles?.full_name}</p>
-                  {selectedOrder.profiles?.user_role && (
-                    <Badge
-                      variant={
-                        selectedOrder.profiles.user_role === 'vendor' ? 'success' :
-                        selectedOrder.profiles.user_role === 'regular_buyer' ? 'primary' :
-                        selectedOrder.profiles.user_role === 'relationship_manager' ? 'info' :
-                        selectedOrder.profiles.user_role === 'admin' ? 'danger' : 'default'
-                      }
-                      size="sm"
-                    >
-                      {selectedOrder.profiles.user_role === 'customer' ? 'User' : selectedOrder.profiles.user_role.replace('_', ' ')}
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-sm text-gray-600">{selectedOrder.profiles?.phone}</p>
-              </div>
-              <div>
-                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider">Shipping Address</h4>
-                <div className="mt-1 text-sm text-gray-600">
-                  {typeof selectedOrder.shipping_address === 'object' && selectedOrder.shipping_address !== null ? (
-                    <>
-                      <p>{selectedOrder.shipping_address.street || ''}</p>
-                      <p>
-                        {selectedOrder.shipping_address.city || ''}, {selectedOrder.shipping_address.state || ''} {selectedOrder.shipping_address.postal_code || ''}
-                      </p>
-                      <p>{selectedOrder.shipping_address.country || ''}</p>
-                      {selectedOrder.shipping_address.phone && (
-                        <p className="mt-1 text-xs text-gray-500 italic">Contact: {selectedOrder.shipping_address.phone}</p>
-                      )}
-                    </>
-                  ) : (
-                    <p className="whitespace-pre-wrap">{selectedOrder.shipping_address || 'N/A'}</p>
-                  )}
-                </div>
-              </div>
-            </div>
+          <div className="space-y-4 lg:space-y-6">
+            <DetailSection title="Customer and delivery">
+              <DetailList
+                rows={[
+                  ['Customer', selectedOrder.profiles?.full_name],
+                  ['Account type', <BuyerBadge key="type" role={selectedOrder.profiles?.user_role} />],
+                  ['Phone', selectedOrder.profiles?.phone && <PhoneLink phone={selectedOrder.profiles.phone} />],
+                  ['Ordered', formatDateTime(selectedOrder.created_at)],
+                  ['Shipping address', <ShippingAddress key="address" address={selectedOrder.shipping_address} />, { wide: true }],
+                ]}
+              />
+            </DetailSection>
 
             <div>
-              <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Order Items</h4>
+              <h3 className="mb-2 text-base font-semibold text-gray-900 sm:mb-3 sm:text-lg">Order items</h3>
               <div className="border rounded-lg overflow-hidden">
                 <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Product</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Qty</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Price</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Total</th>
+                      <th className="px-2 sm:px-4 py-2 text-left text-xs font-medium text-gray-500">Product</th>
+                      <th className="px-2 sm:px-4 py-2 text-right text-xs font-medium text-gray-500">Qty</th>
+                      <th className="px-2 sm:px-4 py-2 text-right text-xs font-medium text-gray-500">Price</th>
+                      <th className="px-2 sm:px-4 py-2 text-right text-xs font-medium text-gray-500">Total</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {selectedOrder.items?.map((item, index) => (
                       <tr key={index}>
-                        <td className="px-4 py-2 text-sm text-gray-900">{item.product_name}</td>
-                        <td className="px-4 py-2 text-sm text-right text-gray-900">{item.quantity}</td>
-                        <td className="px-4 py-2 text-sm text-right text-gray-900">₹{item.unit_price}</td>
-                        <td className="px-4 py-2 text-sm text-right text-gray-900">₹{item.total_price}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-gray-900 wrap-anywhere">{item.product_name}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">{item.quantity}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">{formatINR(item.unit_price)}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">{formatINR(item.total_price)}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot className="bg-gray-50">
                     <tr>
-                      <td colSpan="3" className="px-4 py-2 text-right text-sm font-bold">Total Amount</td>
-                      <td className="px-4 py-2 text-right text-sm font-bold">₹{selectedOrder.total_amount}</td>
+                      <td colSpan="3" className="px-2 sm:px-4 py-2 text-right text-sm font-bold">Total Amount</td>
+                      <td className="px-2 sm:px-4 py-2 text-right text-sm font-bold">{formatINR(selectedOrder.total_amount)}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
             </div>
 
-            <div className="bg-blue-50 p-4 rounded-lg space-y-4">
+            <div className="bg-blue-50 p-3 sm:p-4 rounded-lg space-y-4">
               {nextStatuses.length > 0 ? (
                 <Select
                   label="Update Order Status"
@@ -473,9 +516,9 @@ export const ProductOrders = () => {
             </div>
 
             {isRefundOwed(selectedOrder) && (
-              <div className="rounded-md border border-red-200 bg-red-50 p-4 space-y-3">
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 sm:p-4 space-y-3 wrap-anywhere">
                 <div>
-                  <h4 className="text-sm font-semibold text-red-800">Refund needed: ₹{selectedOrder.total_amount}</h4>
+                  <h4 className="text-sm font-semibold text-red-800">Refund needed: {formatINR(selectedOrder.total_amount)}</h4>
                   <p className="mt-1 text-xs text-red-700">
                     This order was cancelled but its payment went through
                     {selectedOrder.razorpay_payment_id && ` (${selectedOrder.razorpay_payment_id})`}.
@@ -505,13 +548,13 @@ export const ProductOrders = () => {
 
             {events.length > 0 && (
               <div>
-                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Timeline</h4>
-                <ol className="space-y-2 border-l border-gray-200 pl-4">
+                <h3 className="mb-2 text-base font-semibold text-gray-900 sm:mb-3 sm:text-lg">Timeline</h3>
+                <ol className="space-y-2 wrap-anywhere border-l border-gray-200 pl-4">
                   {events.map((e) => (
                     <li key={e.id} className="text-sm">
                       <div className="text-gray-900">{describeEvent(e)}</div>
                       <div className="text-xs text-gray-500">
-                        {format(new Date(e.created_at), 'dd MMM yyyy, HH:mm')} · {SOURCE_LABELS[e.source] || e.source}
+                        {formatDateTime(e.created_at)} · {SOURCE_LABELS[e.source] || e.source}
                         {e.note && ` · ${e.note}`}
                       </div>
                     </li>

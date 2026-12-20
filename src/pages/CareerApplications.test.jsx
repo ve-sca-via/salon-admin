@@ -13,7 +13,7 @@
  * by-number endpoint and resolves aadhaar via the aadhaar_url column.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, within, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -137,7 +137,8 @@ describe('CareerApplications (admin)', () => {
 
   it('downloads a document via the download endpoint and opens the signed URL', async () => {
     const user = userEvent.setup();
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const tab = { location: {}, close: vi.fn() };
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab);
     renderPage();
     await screen.findByText('Priya Sharma');
 
@@ -145,25 +146,22 @@ describe('CareerApplications (admin)', () => {
     await screen.findByText('Application Details');
 
     // Resume has a URL on the seeded row -> the button is enabled.
-    await user.click(screen.getByTitle('Download Resume'));
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
 
     await waitFor(() => {
       const dl = requestLog.find((r) => r.url.includes('/download/'));
       expect(dl).toBeTruthy();
       expect(dl.url).toBe(`${LIST}/app-1/download/resume`);
     });
-    await waitFor(() =>
-      expect(openSpy).toHaveBeenCalledWith(
-        expect.stringContaining('res.cloudinary.com/demo/signed/resume.pdf'),
-        '_blank',
-      ),
-    );
+    // The tab opens before the link arrives, or phones block it.
+    expect(openSpy).toHaveBeenCalledWith('', '_blank');
+    await waitFor(() => expect(tab.location.href).toContain('res.cloudinary.com/demo/signed/resume.pdf'));
     openSpy.mockRestore();
   });
 
   it('resolves the aadhaar document through the aadhaar_url column', async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(window, 'open').mockReturnValue({ location: {}, close: vi.fn() });
     renderPage();
     await screen.findByText('Priya Sharma');
 
@@ -172,7 +170,7 @@ describe('CareerApplications (admin)', () => {
 
     // The Aadhaar button is only enabled because the row has aadhaar_url set,
     // proving the panel maps aadhaar_card -> aadhaar_url (not aadhaar_card_url).
-    const aadhaarBtn = screen.getByTitle('Download Aadhaar');
+    const aadhaarBtn = screen.getByRole('button', { name: 'Aadhaar' });
     expect(aadhaarBtn).toBeEnabled();
     await user.click(aadhaarBtn);
 
@@ -184,13 +182,13 @@ describe('CareerApplications (admin)', () => {
 
   it('never calls the removed by-number endpoint', async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(window, 'open').mockReturnValue({ location: {}, close: vi.fn() });
     renderPage();
     await screen.findByText('Priya Sharma');
 
     await user.click(screen.getByRole('button', { name: 'View' }));
     await screen.findByText('Application Details');
-    await user.click(screen.getByTitle('Download Resume'));
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(requestLog.length).toBeGreaterThan(0));
 
     expect(requestLog.every((r) => !r.url.includes('/by-number/'))).toBe(true);
@@ -199,6 +197,32 @@ describe('CareerApplications (admin)', () => {
   it('shows an empty state when there are no applications', async () => {
     apps = [];
     renderPage();
-    expect(await screen.findByText('No applications found')).toBeInTheDocument();
+    expect(await screen.findByText('No applications yet')).toBeInTheDocument();
+  });
+
+  it('counts each status over every page, and shows "—" for a count that failed', async () => {
+    const totals = { '': 130, pending: 70, shortlisted: 12 };
+    server.use(
+      http.get(LIST, ({ request }) => {
+        const status = new URL(request.url).searchParams.get('status') || '';
+        if (!(status in totals)) return HttpResponse.json({ detail: 'boom' }, { status: 500 });
+        return HttpResponse.json({ applications: apps, count: 1, total: totals[status] });
+      }),
+    );
+    renderPage();
+    await screen.findByText('Priya Sharma');
+    for (const value of ['130', '70', '12', '—']) {
+      expect((await screen.findAllByText(value)).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('goes from the details to the status form of the same applicant', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(await screen.findByRole('button', { name: 'Update status' }));
+    expect(screen.queryByText('Application Details')).toBeNull();
+    const dialog = screen.getByRole('dialog', { name: 'Update Application Status' });
+    expect(within(dialog).getByText('Priya Sharma')).toBeInTheDocument();
   });
 });

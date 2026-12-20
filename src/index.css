@@ -27,6 +27,13 @@
 }
 
 @layer base {
+  /* Tailwind v4 draws a bare `border` in the text colour (black). */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
   * {
     margin: 0;
     padding: 0;
@@ -61,5 +68,48 @@
 
   .card {
     @apply bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow duration-200;
+  }
+
+  /* ---- Responsive building blocks. Rules: docs/RESPONSIVE_GUIDE.md ---- */
+
+  /* Label/value pairs: two columns even on a phone, long emails wrap inside. */
+  .info-grid {
+    @apply grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-4;
+  }
+  .info-grid > * {
+    @apply min-w-0 wrap-anywhere;
+  }
+
+  /* Cancel/Save rows: full-width thumb targets on a phone, right-aligned above. */
+  .form-actions {
+    @apply flex flex-wrap justify-end gap-2 sm:gap-3 max-sm:*:flex-1 max-sm:*:whitespace-nowrap;
+  }
+
+  /* Filter chips / tabs: one swipeable line on a phone, wrapped on desktop.
+     Needs data-scroll-x on the element so the responsive check allows it. */
+  .chip-row {
+    @apply flex items-center gap-2 max-lg:overflow-x-auto max-lg:*:shrink-0 lg:flex-wrap;
+    scrollbar-width: none;
+  }
+  .chip-row::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* iPhones zoom the whole page in when a focused field's text is under 16px.
+   Unlayered on purpose, so it wins over text-sm on an individual field. */
+@media (max-width: 1023.98px) {
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Placeholders stay still for people who ask for less motion. `!important`
+   also beats the shimmer that Skeleton sets inline. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none !important;
   }
 }

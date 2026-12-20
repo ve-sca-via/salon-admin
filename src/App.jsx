@@ -22,6 +22,7 @@ import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { FeatureRoute } from './components/layout/FeatureRoute';
 import { SkeletonStatCard } from './components/common/Skeleton';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import { ConfirmProvider } from './components/common/ConfirmDialog';
 
 // Lazy load all page components for code splitting
 const Login = lazy(() => import('./pages/Login').then(module => ({ default: module.Login })));
@@ -43,6 +44,7 @@ const Coupons = lazy(() => import('./pages/Coupons'));
 const Blog = lazy(() => import('./pages/Blog'));
 const BlogEditor = lazy(() => import('./pages/BlogEditor'));
 const FeatureFlags = lazy(() => import('./pages/FeatureFlags'));
+const Activity = lazy(() => import('./pages/Activity').then(module => ({ default: module.Activity })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function AppContent() {
@@ -147,13 +149,13 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
+      <div className="min-h-screen bg-gray-50 p-3 lg:p-6">
         <div className="max-w-7xl mx-auto space-y-6">
           {/* Skeleton header */}
           <div className="h-16 bg-white rounded-lg shadow animate-pulse"></div>
           
           {/* Skeleton stats grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-3 lg:gap-4 xl:gap-6">
             {[1, 2, 3, 4].map((i) => (
               <SkeletonStatCard key={i} />
             ))}
@@ -167,10 +169,10 @@ function AppContent() {
     <ErrorBoundary fallback="app">
       <Router>
         <Suspense fallback={
-          <div className="min-h-screen bg-gray-50 p-6">
+          <div className="min-h-screen bg-gray-50 p-3 lg:p-6">
             <div className="max-w-7xl mx-auto space-y-6">
               <div className="h-16 bg-white rounded-lg shadow animate-pulse"></div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-3 lg:gap-4 xl:gap-6">
                 {[1, 2, 3, 4].map((i) => (
                   <SkeletonStatCard key={i} />
                 ))}
@@ -190,6 +192,11 @@ function AppContent() {
                 <Route path="/" element={
                   <ErrorBoundary fallback="page">
                     <Dashboard />
+                  </ErrorBoundary>
+                } />
+                <Route path="/activity" element={
+                  <ErrorBoundary fallback="page">
+                    <Activity />
                   </ErrorBoundary>
                 } />
                 <Route path="/users" element={
@@ -318,7 +325,9 @@ function App() {
   return (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>
-        <AppContent />
+        <ConfirmProvider>
+          <AppContent />
+        </ConfirmProvider>
       </PersistGate>
     </Provider>
   );
