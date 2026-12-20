@@ -7,7 +7,10 @@ export const Pagination = ({ pagination, onPageChange }) => {
   if (totalPages <= 1) return null;
 
   return (
-    <div className="flex items-center justify-between py-3 max-lg:mt-1 lg:border-t lg:border-gray-200 lg:bg-white lg:px-6">
+    <nav
+      aria-label="Pagination"
+      className="flex items-center justify-between py-3 max-lg:mt-1 lg:border-t lg:border-gray-200 lg:bg-white lg:px-6"
+    >
       <div className="flex flex-1 items-center justify-between gap-2 sm:hidden">
         <button
           type="button"
@@ -41,29 +44,29 @@ export const Pagination = ({ pagination, onPageChange }) => {
           </p>
         </div>
         <div>
-          <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
+          <div className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
             <button
               type="button"
               onClick={() => onPageChange(currentPage - 1)}
               disabled={currentPage === 1}
-              className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+              className="relative inline-flex min-h-9 items-center px-3 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
             >
               Previous
             </button>
-            <span className="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
+            <span className="relative inline-flex min-h-9 items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
               Page {currentPage} of {totalPages}
             </span>
             <button
               type="button"
               onClick={() => onPageChange(currentPage + 1)}
               disabled={currentPage * pageSize >= totalCount}
-              className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+              className="relative inline-flex min-h-9 items-center px-3 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
             >
               Next
             </button>
-          </nav>
+          </div>
         </div>
       </div>
-    </div>
+    </nav>
   );
 };

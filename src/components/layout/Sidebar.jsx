@@ -219,7 +219,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       {/* Footer */}
       <div className="p-4 border-t border-gray-200 max-lg:hidden">
         <div className="text-xs text-gray-500 text-center font-body">
-          © 2025 Lubist Admin
+          © {new Date().getFullYear()} Lubist Admin
         </div>
       </div>
     </div>
