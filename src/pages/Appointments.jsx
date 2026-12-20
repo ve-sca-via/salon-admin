@@ -5,11 +5,12 @@ import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/Badge';
 import { format } from 'date-fns';
 import { APPOINTMENT_STATUS } from '../config/constants';
 import { usePagination } from '../hooks/usePagination';
+import { listState } from '../utils/listState';
 import { buildEstimatedPagination } from '../utils/pagination';
 
 export const Appointments = () => {
@@ -22,16 +23,23 @@ export const Appointments = () => {
     dateTo
   );
 
-  const { data: appointmentsData, isLoading } = useGetAllAppointmentsQuery({
+  const query = useGetAllAppointmentsQuery({
     status: statusFilter || undefined,
     page,
     limit: pageSize,
     date_from: dateFrom || undefined,
     date_to: dateTo || undefined,
   });
+  const { data: appointmentsData, tableProps } = listState(query);
 
   const appointments = appointmentsData?.data || appointmentsData || [];
   const tablePagination = buildEstimatedPagination(currentPage, appointments, pageSize);
+  const hasFilters = Boolean(statusFilter || dateFrom || dateTo);
+  const clearFilters = () => {
+    setStatusFilter('');
+    setDateFrom('');
+    setDateTo('');
+  };
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
 
@@ -186,8 +194,10 @@ export const Appointments = () => {
 
         <Table
           columns={columns}
+          {...tableProps}
           data={appointments}
-          isLoading={isLoading}
+          emptyText={hasFilters ? 'No appointments match your filters' : 'No appointments yet'}
+          onClearFilters={hasFilters ? clearFilters : undefined}
           pagination={tablePagination}
           onPageChange={onPageChange}
         />
@@ -199,9 +209,7 @@ export const Appointments = () => {
         title="Appointment Details"
         footer={
           <div className="form-actions">
-            <Button variant="outline" onClick={() => setIsViewModalOpen(false)}>
-              Close
-            </Button>
+            <ModalCloseButton>Close</ModalCloseButton>
           </div>
         }
       >

@@ -19,6 +19,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../test/mswServer';
+import { answerConfirm, withConfirm } from '../test/confirm';
 import { couponApi } from '../services/api/couponApi';
 import { salonApi } from '../services/api/salonApi';
 import Coupons from './Coupons';
@@ -95,7 +96,7 @@ function renderPage() {
   });
   return render(
     <Provider store={store}>
-      <Coupons />
+      {withConfirm(<Coupons />)}
     </Provider>
   );
 }
@@ -187,11 +188,11 @@ describe('Coupons (admin)', () => {
 
   it('deactivates a coupon via DELETE after confirmation', async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderPage();
     await screen.findByText('SAVE20');
 
     await user.click(screen.getByRole('button', { name: /deactivate/i }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Deactivate coupon');
 
     await waitFor(() => {
       const del = requestLog.find((r) => r.method === 'DELETE');
@@ -204,6 +205,32 @@ describe('Coupons (admin)', () => {
       const row = screen.getByText('SAVE20').closest('tr');
       expect(within(row).getByText('Inactive')).toBeInTheDocument();
     });
+  });
+
+  it('sends nothing when the deactivation is cancelled', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('SAVE20');
+    await user.click(screen.getByRole('button', { name: /deactivate/i }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Cancel');
+    expect(requestLog).toEqual([]);
+  });
+
+  it('also asks when a coupon is switched off in the edit form', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('SAVE20');
+    await user.click(screen.getByRole('button', { name: /^edit$/i }));
+    await user.click(screen.getByRole('checkbox', { name: 'Active' }));
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Cancel');
+    expect(requestLog).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await answerConfirm(user, 'Deactivate SAVE20?', 'Deactivate coupon');
+    await waitFor(() => expect(requestLog).toHaveLength(1));
+    expect(requestLog[0].body.is_active).toBe(false);
   });
 
   it('locks the code field when editing an existing coupon', async () => {

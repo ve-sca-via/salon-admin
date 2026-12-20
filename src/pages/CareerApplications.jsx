@@ -5,13 +5,16 @@ import {
   useLazyGetDocumentDownloadUrlQuery 
 } from '../services/api/careerApi';
 import { Card, StatStrip } from '../components/common/Card';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Button } from '../components/common/Button';
 import { Search } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { Table } from '../components/common/Table';
 import { PageHeader } from '../components/common/PageHeader';
 import { usePagination } from '../hooks/usePagination';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { hasChanges } from '../utils/hasChanges';
+import { listState } from '../utils/listState';
 import { buildTablePagination } from '../utils/pagination';
 
 const STATUS_COLORS = {
@@ -57,23 +60,31 @@ export const CareerApplications = () => {
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
 
-  const { currentData, isLoading, isFetching, refetch } = useGetCareerApplicationsQuery({
+  const query = useGetCareerApplicationsQuery({
     status: statusFilter || undefined,
     search: search || undefined,
     skip,
     limit: pageSize,
   });
+  const { data: listData, tableProps } = listState(query);
   
   const [updateApplication, { isLoading: isUpdating }] = useUpdateCareerApplicationMutation();
   const [getDocumentUrl] = useLazyGetDocumentDownloadUrlQuery();
 
-  const applications = currentData?.applications || [];
+  const applications = listData?.applications || [];
   const tablePagination = buildTablePagination(
     currentPage,
-    currentData?.total ?? applications.length,
+    listData?.total ?? applications.length,
     pageSize
   );
-  const listLoading = isLoading || isFetching;
+  const hasFilters = Boolean(statusFilter || search);
+  const clearFilters = () => {
+    setStatusFilter('');
+    setSearchInput('');
+    setSearch('');
+  };
+  // A number that did not load is never shown as 0.
+  const tile = (value) => (listData ? value : '—');
 
   const handleViewDetails = (application) => {
     setSelectedApplication(application);
@@ -96,7 +107,7 @@ export const CareerApplications = () => {
         window.open(result.download_url, '_blank');
       }
     } catch (error) {
-      toast.error('Failed to download document');
+      toast.error(getApiErrorMessage(error, 'Failed to download document'));
     }
   };
 
@@ -173,22 +184,22 @@ export const CareerApplications = () => {
       </div>
 
       <StatStrip
-        isLoading={listLoading}
+        isLoading={tableProps.isLoading}
         items={[
-          { label: 'Total', value: currentData?.total ?? applications.length },
+          { label: 'Total', value: tile(listData?.total ?? applications.length) },
           {
             label: 'Pending',
-            value: applications.filter((item) => item.status === 'pending').length,
+            value: tile(applications.filter((item) => item.status === 'pending').length),
             className: 'text-yellow-600',
           },
           {
             label: 'Shortlisted',
-            value: applications.filter((item) => item.status === 'shortlisted').length,
+            value: tile(applications.filter((item) => item.status === 'shortlisted').length),
             className: 'text-green-600',
           },
           {
             label: 'Hired',
-            value: applications.filter((item) => item.status === 'hired').length,
+            value: tile(applications.filter((item) => item.status === 'hired').length),
             className: 'text-emerald-600',
           },
         ]}
@@ -198,8 +209,9 @@ export const CareerApplications = () => {
         <Table
           columns={columns}
           data={applications}
-          isLoading={listLoading}
-          emptyText={search ? 'No applications match your search' : 'No applications found'}
+          {...tableProps}
+          emptyText={hasFilters ? 'No applications match your filters' : 'No applications yet'}
+          onClearFilters={hasFilters ? clearFilters : undefined}
           pagination={tablePagination}
           onPageChange={onPageChange}
         />
@@ -232,9 +244,8 @@ export const CareerApplications = () => {
               toast.success('Application updated successfully');
               setShowUpdateModal(false);
               setSelectedApplication(null);
-              refetch();
             } catch (error) {
-              toast.error('Failed to update application');
+              toast.error(getApiErrorMessage(error, 'Failed to update application'));
             }
           }}
           isLoading={isUpdating}
@@ -374,13 +385,14 @@ const UpdateStatusModal = ({ application, onClose, onUpdate, isLoading }) => {
     return `${year}-${month}-${day}T${hours}:${minutes}`;
   };
 
-  const [formData, setFormData] = useState({
+  const [initial] = useState(() => ({
     status: application.status,
     admin_notes: application.admin_notes || '',
     rejection_reason: application.rejection_reason || '',
     interview_location: application.interview_location || '',
     interview_scheduled_at: formatDateTimeLocal(application.interview_scheduled_at)
-  });
+  }));
+  const [formData, setFormData] = useState(initial);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -407,7 +419,7 @@ const UpdateStatusModal = ({ application, onClose, onUpdate, isLoading }) => {
   };
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Update Application Status" size="md">
+    <Modal isOpen={true} onClose={onClose} title="Update Application Status" size="md" isDirty={hasChanges(formData, initial)} isBusy={isLoading}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Applicant Info Header */}
         <div className="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4 wrap-anywhere">
@@ -496,9 +508,7 @@ const UpdateStatusModal = ({ application, onClose, onUpdate, isLoading }) => {
 
         {/* Action Buttons */}
         <div className="form-actions pt-4 border-t border-gray-200">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>
-            Cancel
-          </Button>
+          <ModalCloseButton type="button" />
           <Button type="submit" disabled={isLoading}>
             {isLoading ? 'Updating...' : 'Update Status'}
           </Button>

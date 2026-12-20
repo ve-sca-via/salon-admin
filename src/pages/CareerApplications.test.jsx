@@ -199,6 +199,6 @@ describe('CareerApplications (admin)', () => {
   it('shows an empty state when there are no applications', async () => {
     apps = [];
     renderPage();
-    expect(await screen.findByText('No applications found')).toBeInTheDocument();
+    expect(await screen.findByText('No applications yet')).toBeInTheDocument();
   });
 });

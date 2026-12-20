@@ -23,9 +23,12 @@ import {
   useUpdateFeatureStatusMutation,
 } from '../services/api/featureApi';
 import { Card } from '../components/common/Card';
+import { ErrorState } from '../components/common/ErrorState';
 import { PageHeader } from '../components/common/PageHeader';
 import { Badge } from '../components/common/Badge';
 import { PageLoader } from '../components/common/LoadingSpinner';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
 
 const STATUSES = [
   {
@@ -55,6 +58,34 @@ const statusMeta = (value) =>
     help: '',
   };
 
+/** What to ask before a change; null when nobody loses or gains anything visible. */
+const confirmationFor = (feature, nextStatus) => {
+  if (nextStatus === 'enabled') {
+    return {
+      title: `Enable ${feature.name}?`,
+      message: `${feature.name} becomes visible to the client straight away.`,
+      confirmLabel: 'Enable feature',
+    };
+  }
+  if (nextStatus === 'disabled') {
+    return {
+      title: `Disable ${feature.name}?`,
+      message: `${feature.name} is switched off for everyone, staff included.`,
+      confirmLabel: 'Disable feature',
+      tone: 'danger',
+    };
+  }
+  if (feature.status === 'enabled') {
+    return {
+      title: `Make ${feature.name} internal?`,
+      message: `The client loses access to ${feature.name} straight away. Staff can still use it.`,
+      confirmLabel: 'Remove client access',
+      tone: 'danger',
+    };
+  }
+  return null;
+};
+
 const formatDate = (iso) => {
   if (!iso) return null;
   const parsed = new Date(iso);
@@ -62,7 +93,8 @@ const formatDate = (iso) => {
 };
 
 const FeatureFlags = () => {
-  const { data, isLoading, isError } = useGetAllFeaturesQuery();
+  const confirm = useConfirm();
+  const { data, isLoading, error, refetch } = useGetAllFeaturesQuery();
   const [updateStatus] = useUpdateFeatureStatusMutation();
 
   // Track the key being written so only that row's controls disable.
@@ -72,13 +104,15 @@ const FeatureFlags = () => {
 
   const handleChange = async (feature, nextStatus) => {
     if (feature.status === nextStatus) return;
+    const question = confirmationFor(feature, nextStatus);
+    if (question && !(await confirm(question))) return;
 
     setPendingKey(feature.key);
     try {
       await updateStatus({ key: feature.key, status: nextStatus }).unwrap();
       toast.success(`${feature.name} is now ${statusMeta(nextStatus).label.toLowerCase()}`);
     } catch (err) {
-      toast.error(err?.data?.detail || 'Failed to update feature');
+      toast.error(getApiErrorMessage(err, 'Failed to update feature'));
     } finally {
       setPendingKey(null);
     }
@@ -86,13 +120,14 @@ const FeatureFlags = () => {
 
   if (isLoading) return <PageLoader />;
 
-  if (isError) {
+  if (error && !data) {
     return (
       <Card title="Feature Flags">
-        <p className="text-sm text-gray-600">
-          Could not load the feature registry. This page is available to internal
-          staff accounts only.
-        </p>
+        <ErrorState
+          message="Couldn't load the feature flags"
+          detail={`${getApiErrorMessage(error)} This page is only for internal staff accounts.`}
+          onRetry={refetch}
+        />
       </Card>
     );
   }

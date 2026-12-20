@@ -19,7 +19,8 @@ import { Button } from '../components/common/Button';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Input } from '../components/common/FormElements';
-import { Modal } from '../components/common/Modal';
+import { ErrorState } from '../components/common/ErrorState';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Pagination } from '../components/common/Pagination';
 import { CampaignEditor } from '../components/notifications/CampaignEditor';
 import { describeFilters } from '../components/notifications/audienceFilters';
@@ -34,6 +35,7 @@ import {
   useTestSendCampaignMutation,
   useUnscheduleCampaignMutation,
 } from '../services/api/notificationApi';
+import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 
 const PAGE_SIZE = 20;
@@ -102,6 +104,7 @@ function Stats({ campaign }) {
 }
 
 const Notifications = () => {
+  const confirm = useConfirm();
   const adminEmail = useSelector((state) => state.auth?.user?.email) || '';
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
@@ -122,8 +125,8 @@ const Notifications = () => {
 
   const [sendCampaign, { isLoading: isSending }] = useSendCampaignMutation();
   const [scheduleCampaign, { isLoading: isScheduling }] = useScheduleCampaignMutation();
-  const [unscheduleCampaign] = useUnscheduleCampaignMutation();
-  const [deleteCampaign] = useDeleteCampaignMutation();
+  const [unscheduleCampaign, { isLoading: isUnscheduling }] = useUnscheduleCampaignMutation();
+  const [deleteCampaign, { isLoading: isDeleting }] = useDeleteCampaignMutation();
   const [testSend, { isLoading: isTesting }] = useTestSendCampaignMutation();
   const [previewAudience, { data: confirmStats, isLoading: isCounting, reset: resetCount }] =
     usePreviewAudienceMutation();
@@ -189,7 +192,13 @@ const Notifications = () => {
   };
 
   const handleDelete = async (campaign) => {
-    if (!window.confirm(`Delete the draft "${campaign.title}"?`)) return;
+    const confirmed = await confirm({
+      title: 'Delete this draft?',
+      message: `"${campaign.title}" will be deleted. This cannot be undone.`,
+      confirmLabel: 'Delete draft',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await deleteCampaign(campaign.id).unwrap();
       toast.success('Draft deleted');
@@ -243,13 +252,12 @@ const Notifications = () => {
       <Card>
         {isLoading ? (
           <div className="p-8 text-center text-gray-500">Loading notifications…</div>
-        ) : isError ? (
-          <div className="p-8 text-center">
-            <p className="text-gray-600">{getApiErrorMessage(error, "Couldn't load notifications")}</p>
-            <Button className="mt-3" onClick={() => refetch()} size="sm" variant="outline">
-              Retry
-            </Button>
-          </div>
+        ) : isError && !data ? (
+          <ErrorState
+            detail={getApiErrorMessage(error)}
+            message="Couldn't load notifications"
+            onRetry={refetch}
+          />
         ) : campaigns.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-gray-500">{status ? 'Nothing here.' : 'No notifications yet.'}</p>
@@ -313,7 +321,7 @@ const Notifications = () => {
                       </>
                     ) : null}
                     {c.status === 'scheduled' ? (
-                      <Button onClick={() => handleUnschedule(c)} size="sm" variant="warning">
+                      <Button disabled={isUnscheduling} onClick={() => handleUnschedule(c)} size="sm" variant="warning">
                         Unschedule
                       </Button>
                     ) : null}
@@ -323,7 +331,7 @@ const Notifications = () => {
                       </Button>
                     ) : null}
                     {c.status === 'draft' ? (
-                      <Button onClick={() => handleDelete(c)} size="sm" variant="danger">
+                      <Button disabled={isDeleting} onClick={() => handleDelete(c)} size="sm" variant="danger">
                         Delete
                       </Button>
                     ) : null}
@@ -357,16 +365,15 @@ const Notifications = () => {
       <Modal
         footer={
           <div className="form-actions">
-            <Button disabled={isSending} onClick={() => setConfirming(null)} variant="outline">
-              Cancel
-            </Button>
+            <ModalCloseButton />
             <Button disabled={isSending || isCounting || !confirmStats?.matched} onClick={handleSend}>
               {isSending ? 'Sending…' : `Send to ${confirmStats?.matched ?? '…'} customers`}
             </Button>
           </div>
         }
         isOpen={Boolean(confirming)}
-        onClose={() => (isSending ? null : setConfirming(null))}
+        isBusy={isSending}
+        onClose={() => setConfirming(null)}
         size="sm"
         title="Send now?"
       >
@@ -394,15 +401,14 @@ const Notifications = () => {
       <Modal
         footer={
           <div className="form-actions">
-            <Button disabled={isScheduling} onClick={() => setScheduling(null)} variant="outline">
-              Cancel
-            </Button>
+            <ModalCloseButton />
             <Button disabled={isScheduling || Boolean(scheduleProblem)} onClick={handleSchedule}>
               {isScheduling ? 'Scheduling…' : 'Schedule'}
             </Button>
           </div>
         }
         isOpen={Boolean(scheduling)}
+        isBusy={isScheduling}
         onClose={() => setScheduling(null)}
         size="sm"
         title="Schedule notification"
@@ -429,15 +435,14 @@ const Notifications = () => {
       <Modal
         footer={
           <div className="form-actions">
-            <Button disabled={isTesting} onClick={() => setTesting(null)} variant="outline">
-              Cancel
-            </Button>
+            <ModalCloseButton />
             <Button disabled={isTesting || !testing?.email?.includes('@')} onClick={handleTest}>
               {isTesting ? 'Sending…' : 'Send test'}
             </Button>
           </div>
         }
         isOpen={Boolean(testing)}
+        isBusy={isTesting}
         onClose={() => setTesting(null)}
         size="sm"
         title="Send a test"

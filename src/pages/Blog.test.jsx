@@ -8,7 +8,7 @@
  *   - DELETE /api/v1/blog/{id}        (archive — keeps the slug reserved)
  *   - PUT    /api/v1/blog/{id}        (restore an archived post to draft)
  *
- * toast and window.confirm are mocked so destructive paths can be asserted.
+ * toast is mocked so outcomes can be asserted.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
@@ -19,6 +19,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../test/mswServer';
+import { answerConfirm, withConfirm } from '../test/confirm';
 import { blogApi } from '../services/api/blogApi';
 import Blog from './Blog';
 
@@ -92,7 +93,7 @@ function renderPage() {
   return render(
     <Provider store={store}>
       <MemoryRouter>
-        <Blog />
+        {withConfirm(<Blog />)}
       </MemoryRouter>
     </Provider>
   );
@@ -103,7 +104,6 @@ beforeEach(() => {
   listRequests = [];
   mutations = [];
   vi.clearAllMocks();
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   registerHandlers();
 });
 
@@ -157,8 +157,8 @@ describe('post list', () => {
     posts = [];
     renderPage();
 
-    expect(await screen.findByText('No posts yet.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Write the first post' })).toBeInTheDocument();
+    expect(await screen.findByText(/No posts yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ New Post' })).toBeInTheDocument();
   });
 });
 
@@ -214,21 +214,22 @@ describe('archive and restore', () => {
     await screen.findByText('Best Hair Spa in Delhi');
 
     await user.click(screen.getByRole('button', { name: 'Archive' }));
+    const dialog = await answerConfirm(user, /Archive/, /^archive/i);
 
     await waitFor(() => expect(mutations).toHaveLength(1));
     // Archiving keeps the slug reserved so an indexed URL is never reused.
     expect(mutations[0]).toMatchObject({ method: 'DELETE', id: 'p1', hard: 'false' });
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('is live'));
+    expect(dialog).toHaveTextContent(/is live/);
     expect(toast.success).toHaveBeenCalledWith('Post archived');
   });
 
   it('does nothing when the archive confirmation is declined', async () => {
     const user = userEvent.setup();
-    window.confirm.mockReturnValue(false);
     renderPage();
     await screen.findByText('Best Hair Spa in Delhi');
 
     await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await answerConfirm(user, /Archive/, 'Cancel');
 
     expect(mutations).toHaveLength(0);
   });
@@ -257,6 +258,7 @@ describe('archive and restore', () => {
     await screen.findByText('Best Hair Spa in Delhi');
 
     await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await answerConfirm(user, /Archive/, /^archive/i);
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Blog post not found'));
   });

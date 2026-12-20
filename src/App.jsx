@@ -22,6 +22,7 @@ import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { FeatureRoute } from './components/layout/FeatureRoute';
 import { SkeletonStatCard } from './components/common/Skeleton';
 import ErrorBoundary from './components/common/ErrorBoundary';
+import { ConfirmProvider } from './components/common/ConfirmDialog';
 
 // Lazy load all page components for code splitting
 const Login = lazy(() => import('./pages/Login').then(module => ({ default: module.Login })));
@@ -318,7 +319,9 @@ function App() {
   return (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>
-        <AppContent />
+        <ConfirmProvider>
+          <AppContent />
+        </ConfirmProvider>
       </PersistGate>
     </Provider>
   );

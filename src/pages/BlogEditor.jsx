@@ -30,6 +30,7 @@ import { Badge } from '../components/common/Badge';
 import { describeStatus } from '../utils/blogStatus';
 import { isEmptyHtml, readingMinutes, slugify, stripHtml } from '../utils/blogContent';
 import { toast } from 'react-toastify';
+import { useConfirm } from '../hooks/useConfirm';
 import '../components/blog/prose.css';
 
 // Mirrors the caps in app/schemas/request/blog.py — the API rejects anything
@@ -97,6 +98,7 @@ const BlogEditor = () => {
   const [updatePost, { isLoading: isUpdating }] = useUpdateBlogPostMutation();
   const [uploadImage] = useUploadBlogImageMutation();
 
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState('write');
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [tagInput, setTagInput] = useState('');
@@ -338,29 +340,41 @@ const BlogEditor = () => {
     // Only destructive once the old URL is out in the world.
     if (!wasPublished.current) return true;
     if (post && form.slug.trim() === post.slug) return true;
-    return window.confirm(
-      `Changing the slug changes the article's URL.\n\n` +
-        `Old: /blog/${post?.slug}\nNew: /blog/${form.slug.trim()}\n\n` +
-        `Search engines have the old URL indexed and it will start returning 404. Continue?`
-    );
+    return confirm({
+      title: "Change this article's URL?",
+      message: 'Search engines have the old URL indexed. It will start returning 404.',
+      details: [`Old: /blog/${post?.slug}`, `New: /blog/${form.slug.trim()}`],
+      confirmLabel: 'Change URL',
+      tone: 'danger',
+    });
   };
 
   const handleSaveDraft = async () => {
-    if (!confirmSlugChange()) return;
+    if (!(await confirmSlugChange())) return;
     await save('draft');
   };
 
   const handleSaveChanges = async () => {
-    if (!confirmSlugChange()) return;
+    if (!(await confirmSlugChange())) return;
     await save(form.status);
   };
 
   const handlePublishNow = async () => {
-    if (!confirmSlugChange()) return;
+    // Ask nothing about a post that cannot be published yet.
+    const problems = validate('published');
+    if (problems.length) {
+      problems.forEach((p) => toast.error(p));
+      return;
+    }
+    if (!(await confirmSlugChange())) return;
     if (seoWarnings.length) {
-      const proceed = window.confirm(
-        `This post is publishable but has SEO gaps:\n\n• ${seoWarnings.join('\n• ')}\n\nPublish anyway?`
-      );
+      const proceed = await confirm({
+        title: 'Publish with SEO gaps?',
+        message: 'This post can go live, but these are missing:',
+        details: seoWarnings,
+        confirmLabel: 'Publish anyway',
+        cancelLabel: 'Fix SEO first',
+      });
       if (!proceed) {
         setActiveTab('seo');
         return;
@@ -380,13 +394,19 @@ const BlogEditor = () => {
       toast.error('Scheduled time must be in the future — use Publish now instead');
       return;
     }
-    if (!confirmSlugChange()) return;
+    if (!(await confirmSlugChange())) return;
     const saved = await save('published', { publishedAt: when.toISOString() });
     if (saved) toast.success(`Scheduled for ${when.toLocaleString()}`);
   };
 
   const handleUnpublish = async () => {
-    if (!window.confirm('Move this post back to draft? It will disappear from the site.')) return;
+    const confirmed = await confirm({
+      title: 'Move this post back to draft?',
+      message: 'It will disappear from the public site. You can publish it again later.',
+      confirmLabel: 'Move to draft',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     const saved = await save('draft');
     if (saved) toast.info('Post moved to draft');
   };

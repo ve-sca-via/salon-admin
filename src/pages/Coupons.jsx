@@ -22,9 +22,13 @@ import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
 import { toast } from 'react-toastify';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { hasChanges } from '../utils/hasChanges';
+import { listState } from '../utils/listState';
 
 
 // =====================================================
@@ -96,13 +100,15 @@ const Coupons = () => {
   const [statusFilter, setStatusFilter] = useState('');
 
   // ---- API Hooks ----
-  const { data: coupons = [], isLoading } = useGetCouponsQuery({
-    scope: scopeFilter || undefined,
-  });
+  const confirm = useConfirm();
+  const { data: couponsData, tableProps } = listState(
+    useGetCouponsQuery({ scope: scopeFilter || undefined })
+  );
+  const coupons = useMemo(() => couponsData || [], [couponsData]);
   const { data: salonsData } = useGetAllSalonsQuery({ limit: 200 });
   const [createCoupon, { isLoading: isCreating }] = useCreateCouponMutation();
   const [updateCoupon, { isLoading: isUpdating }] = useUpdateCouponMutation();
-  const [deactivateCoupon] = useDeactivateCouponMutation();
+  const [deactivateCoupon, { isLoading: isDeactivating }] = useDeactivateCouponMutation();
 
   const salons = useMemo(() => salonsData?.data || [], [salonsData]);
   const salonNameById = useMemo(
@@ -121,15 +127,29 @@ const Coupons = () => {
     });
   }, [coupons, statusFilter, searchQuery]);
 
+  const hasFilters = Boolean(searchQuery.trim() || scopeFilter || statusFilter);
+  const clearFilters = () => {
+    setSearchQuery('');
+    setScopeFilter('');
+    setStatusFilter('');
+  };
+
   // ---- Modal / Form State ----
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedCoupon, setSelectedCoupon] = useState(null);
-  const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [initialForm, setInitialForm] = useState(EMPTY_FORM);
+  const isDirty = hasChanges(form, initialForm);
 
-  const resetForm = () => {
-    setForm({ ...EMPTY_FORM });
-    setSelectedCoupon(null);
+  const startForm = (values, coupon = null) => {
+    setForm(values);
+    setInitialForm(values);
+    setSelectedCoupon(coupon);
+  };
+  const closeForm = () => {
+    setIsCreateModalOpen(false);
+    setIsEditModalOpen(false);
   };
 
   const updateField = (field, value) => setForm((prev) => {
@@ -212,28 +232,32 @@ const Coupons = () => {
   // HANDLERS
   // =====================================================
 
-  const errorMessage = (error, fallback) => {
-    if (error?.status === 409) return 'An active coupon with this code already exists.';
-    const detail = error?.data?.detail;
-    if (Array.isArray(detail)) return detail.map((d) => d.msg).join('; ');
-    return detail || error?.data?.message || error?.message || fallback;
-  };
+  const errorMessage = (error, fallback) =>
+    error?.status === 409
+      ? 'An active coupon with this code already exists.'
+      : getApiErrorMessage(error, fallback);
+
+  const confirmDeactivate = (code) =>
+    confirm({
+      title: `Deactivate ${code}?`,
+      message: 'The code stops working for customers straight away. Its redemption history is kept.',
+      confirmLabel: 'Deactivate coupon',
+      tone: 'danger',
+    });
 
   const handleCreate = async () => {
     if (!isFormValid) return;
     try {
       await createCoupon(buildCreatePayload()).unwrap();
       toast.success('Coupon created successfully');
-      setIsCreateModalOpen(false);
-      resetForm();
+      closeForm();
     } catch (error) {
       toast.error(errorMessage(error, 'Failed to create coupon'));
     }
   };
 
   const handleOpenEdit = (coupon) => {
-    setSelectedCoupon(coupon);
-    setForm({
+    startForm({
       code: coupon.code || '',
       title: coupon.title || '',
       scope: coupon.scope || 'platform',
@@ -250,24 +274,24 @@ const Coupons = () => {
       valid_from: isoToLocalInput(coupon.valid_from),
       valid_until: isoToLocalInput(coupon.valid_until),
       is_active: coupon.is_active ?? true,
-    });
+    }, coupon);
     setIsEditModalOpen(true);
   };
 
   const handleUpdate = async () => {
     if (!isFormValid || !selectedCoupon) return;
+    if (initialForm.is_active && !form.is_active && !(await confirmDeactivate(selectedCoupon.code))) return;
     try {
       await updateCoupon({ couponId: selectedCoupon.id, data: buildUpdatePayload() }).unwrap();
       toast.success('Coupon updated successfully');
-      setIsEditModalOpen(false);
-      resetForm();
+      closeForm();
     } catch (error) {
       toast.error(errorMessage(error, 'Failed to update coupon'));
     }
   };
 
   const handleDeactivate = async (coupon) => {
-    if (!window.confirm(`Deactivate "${coupon.code}"? Deactivate keeps the redemption history; the code stops working.`)) return;
+    if (!(await confirmDeactivate(coupon.code))) return;
     try {
       await deactivateCoupon(coupon.id).unwrap();
       toast.success('Coupon deactivated');
@@ -362,7 +386,7 @@ const Coupons = () => {
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="outline" onClick={() => handleOpenEdit(row)}>Edit</Button>
           {row.is_active && (
-            <Button size="sm" variant="danger" onClick={() => handleDeactivate(row)}>Deactivate</Button>
+            <Button size="sm" variant="danger" disabled={isDeactivating} onClick={() => handleDeactivate(row)}>Deactivate</Button>
           )}
         </div>
       ),
@@ -574,9 +598,9 @@ const Coupons = () => {
     <div className="space-y-4 lg:space-y-6">
       <PageHeader
         title="Coupons"
-        subtitle={`Manage code-based discounts (${filteredCoupons.length} coupon${filteredCoupons.length !== 1 ? 's' : ''})`}
+        subtitle={`Manage code-based discounts${couponsData ? ` (${filteredCoupons.length} coupon${filteredCoupons.length !== 1 ? 's' : ''})` : ''}`}
         actions={
-          <Button variant="primary" onClick={() => { resetForm(); setIsCreateModalOpen(true); }}>
+          <Button variant="primary" onClick={() => { startForm(EMPTY_FORM); setIsCreateModalOpen(true); }}>
             + Add Coupon
           </Button>
         }
@@ -615,18 +639,26 @@ const Coupons = () => {
 
       {/* Table */}
       <Card flush>
-        <Table columns={columns} data={filteredCoupons} isLoading={isLoading} />
+        <Table
+          {...tableProps}
+          columns={columns}
+          data={filteredCoupons}
+          emptyText={hasFilters ? 'No coupons match your filters' : 'No coupons yet. Use "Add Coupon" to create one.'}
+          onClearFilters={hasFilters ? clearFilters : undefined}
+        />
       </Card>
 
       {/* Create Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => { setIsCreateModalOpen(false); resetForm(); }}
+        onClose={closeForm}
+        isDirty={isDirty}
+        isBusy={isCreating}
         title="Add New Coupon"
         size="lg"
         footer={
           <div className="form-actions">
-            <Button variant="outline" onClick={() => { setIsCreateModalOpen(false); resetForm(); }}>Cancel</Button>
+            <ModalCloseButton />
             <Button variant="primary" onClick={handleCreate} disabled={!isFormValid || isCreating}>
               {isCreating ? 'Creating...' : 'Create Coupon'}
             </Button>
@@ -639,12 +671,14 @@ const Coupons = () => {
       {/* Edit Modal */}
       <Modal
         isOpen={isEditModalOpen}
-        onClose={() => { setIsEditModalOpen(false); resetForm(); }}
+        onClose={closeForm}
+        isDirty={isDirty}
+        isBusy={isUpdating}
         title={`Edit: ${selectedCoupon?.code || 'Coupon'}`}
         size="lg"
         footer={
           <div className="form-actions">
-            <Button variant="outline" onClick={() => { setIsEditModalOpen(false); resetForm(); }}>Cancel</Button>
+            <ModalCloseButton />
             <Button variant="primary" onClick={handleUpdate} disabled={!isFormValid || isUpdating}>
               {isUpdating ? 'Saving...' : 'Save Changes'}
             </Button>

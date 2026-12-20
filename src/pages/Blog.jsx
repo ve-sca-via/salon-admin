@@ -25,6 +25,9 @@ import { Table } from '../components/common/Table';
 import { Badge } from '../components/common/Badge';
 import { describeStatus } from '../utils/blogStatus';
 import { toast } from 'react-toastify';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { listState } from '../utils/listState';
 
 const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3000';
 const PAGE_SIZE = 25;
@@ -60,15 +63,16 @@ const Blog = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
 
-  const { data, isLoading, isFetching } = useGetAllBlogPostsQuery({
+  const confirm = useConfirm();
+  const { data, tableProps } = listState(useGetAllBlogPostsQuery({
     status: statusFilter || undefined,
     search: search || undefined,
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
-  });
+  }));
 
-  const [updatePost] = useUpdateBlogPostMutation();
-  const [deletePost] = useDeleteBlogPostMutation();
+  const [updatePost, { isLoading: isRestoring }] = useUpdateBlogPostMutation();
+  const [deletePost, { isLoading: isArchiving }] = useDeleteBlogPostMutation();
 
   const posts = data?.posts || [];
   const total = data?.total ?? posts.length;
@@ -82,6 +86,14 @@ const Blog = () => {
     setPage(1);
   };
 
+  const isFiltered = Boolean(search || statusFilter);
+  const clearFilters = () => {
+    setSearchInput('');
+    setSearch('');
+    setStatusFilter('');
+    setPage(1);
+  };
+
   const changeStatus = (value) => {
     setStatusFilter(value);
     setPage(1);
@@ -89,17 +101,22 @@ const Blog = () => {
 
   // ---- Archive (soft delete) ----
   const handleArchive = async (post) => {
-    const warning = post.status === 'published'
-      ? `\n\n"${post.title}" is live. Archiving removes it from the site and from search results.`
-      : '';
-    if (!window.confirm(`Archive this post?${warning}\n\nThe slug stays reserved so the URL can never be reused by a different article.`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Archive this post?',
+      message:
+        post.status === 'published'
+          ? `"${post.title}" is live. Archiving removes it from the site and from search results.`
+          : `"${post.title}" will be archived. You can restore it as a draft later.`,
+      details: ['The slug stays reserved so the URL can never be reused by a different article.'],
+      confirmLabel: 'Archive post',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await deletePost({ postId: post.id }).unwrap();
       toast.success('Post archived');
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to archive post');
+      toast.error(getApiErrorMessage(error, 'Failed to archive post'));
     }
   };
 
@@ -109,7 +126,7 @@ const Blog = () => {
       await updatePost({ postId: post.id, data: { status: 'draft' } }).unwrap();
       toast.success('Post restored as a draft');
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to restore post');
+      toast.error(getApiErrorMessage(error, 'Failed to restore post'));
     }
   };
 
@@ -189,11 +206,11 @@ const Blog = () => {
           )}
 
           {post.status === 'archived' ? (
-            <Button size="sm" variant="success" onClick={() => handleRestore(post)}>
+            <Button size="sm" variant="success" onClick={() => handleRestore(post)} disabled={isRestoring}>
               Restore
             </Button>
           ) : (
-            <Button size="sm" variant="danger" onClick={() => handleArchive(post)}>
+            <Button size="sm" variant="danger" onClick={() => handleArchive(post)} disabled={isArchiving}>
               Archive
             </Button>
           )}
@@ -209,7 +226,7 @@ const Blog = () => {
     <div className="space-y-4 lg:space-y-6">
       <PageHeader
         title="Blog"
-        subtitle={`Write and publish articles that bring search traffic to Lubist (${total} post${total !== 1 ? 's' : ''}).`}
+        subtitle={`Write and publish articles that bring search traffic to Lubist${data ? ` (${total} post${total !== 1 ? 's' : ''})` : ''}.`}
         actions={
           <Button variant="primary" onClick={() => navigate('/blog/new')}>
             + New Post
@@ -244,27 +261,16 @@ const Blog = () => {
       </Card>
 
       {/* Table */}
-      <Card flush className={isFetching && !isLoading ? 'opacity-60 transition-opacity' : ''}>
-        {!isLoading && posts.length === 0 ? (
-          <div className="py-10 text-center">
-            <p className="text-gray-500">
-              {search || statusFilter ? 'No posts match these filters.' : 'No posts yet.'}
-            </p>
-            {!search && !statusFilter && (
-              <Button variant="primary" className="mt-4" onClick={() => navigate('/blog/new')}>
-                Write the first post
-              </Button>
-            )}
-          </div>
-        ) : (
-          <Table
-            columns={columns}
-            data={posts}
-            isLoading={isLoading}
-            pagination={{ currentPage: page, pageSize: PAGE_SIZE, totalCount: total }}
-            onPageChange={setPage}
-          />
-        )}
+      <Card flush>
+        <Table
+          columns={columns}
+          data={posts}
+          {...tableProps}
+          pagination={{ currentPage: page, pageSize: PAGE_SIZE, totalCount: total }}
+          onPageChange={setPage}
+          emptyText={isFiltered ? 'No posts match these filters.' : 'No posts yet. Use "+ New Post" to write the first one.'}
+          onClearFilters={isFiltered ? clearFilters : undefined}
+        />
       </Card>
     </div>
   );

@@ -3,7 +3,7 @@ import { toast } from 'react-toastify';
 
 import { Button } from '../common/Button';
 import { Input, Select, Textarea } from '../common/FormElements';
-import { Modal } from '../common/Modal';
+import { Modal, ModalCloseButton } from '../common/Modal';
 import { useGetAllProductsQuery } from '../../services/api/productApi';
 import {
   useCreateCampaignMutation,
@@ -11,6 +11,7 @@ import {
   useUploadNotificationImageMutation,
 } from '../../services/api/notificationApi';
 import { getApiErrorMessage } from '../../utils/apiErrorMessage';
+import { hasChanges } from '../../utils/hasChanges';
 import { AudienceBuilder } from './AudienceBuilder';
 import { EMPTY_AUDIENCE, fromApiFilters, toApiFilters } from './audienceFilters';
 import { PhonePreview } from './PhonePreview';
@@ -126,6 +127,7 @@ function ProductPicker({ value, onChange }) {
  */
 export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
   const [form, setForm] = useState(EMPTY);
+  const [initialForm, setInitialForm] = useState(EMPTY);
   const [pendingFile, setPendingFile] = useState(null); // { file, previewUrl }
   const fileRef = useRef(null);
 
@@ -135,7 +137,9 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
 
   useEffect(() => {
     if (!isOpen) return;
-    setForm(campaign ? fromCampaign(campaign) : seed ? fromCampaign(seed) : EMPTY);
+    const opening = campaign ? fromCampaign(campaign) : seed ? fromCampaign(seed) : EMPTY;
+    setForm(opening);
+    setInitialForm(opening);
     setPendingFile(null);
   }, [isOpen, campaign, seed]);
 
@@ -213,9 +217,7 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
             {campaign?.status === 'scheduled' ? 'Still scheduled after saving.' : 'Saved as a draft. Send or schedule it from the list.'}
           </span>
           <div className="form-actions max-sm:w-full">
-            <Button disabled={busy} onClick={onClose} variant="outline">
-              Cancel
-            </Button>
+            <ModalCloseButton />
             <Button disabled={busy || Boolean(problem)} onClick={handleSave} title={problem || undefined}>
               {isUploading ? 'Uploading…' : busy ? 'Saving…' : campaign ? 'Save changes' : 'Save draft'}
             </Button>
@@ -223,7 +225,9 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
         </div>
       }
       isOpen={isOpen}
-      onClose={busy ? () => {} : onClose}
+      isBusy={busy}
+      isDirty={Boolean(pendingFile) || hasChanges(form, initialForm)}
+      onClose={onClose}
       size="xl"
       title={campaign ? 'Edit notification' : 'New notification'}
     >

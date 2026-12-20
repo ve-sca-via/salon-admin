@@ -12,15 +12,39 @@ import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
+import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { Badge } from '../components/common/Badge';
 import { format } from 'date-fns';
+import { Trash2, UserCheck, UserX } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { ROLES, ROLE_LABELS, CREATABLE_ROLES } from '../config/constants';
 import { usePagination } from '../hooks/usePagination';
 import { buildTablePagination } from '../utils/pagination';
 import { MOBILE_LENGTH, mobileError, toLocalMobile } from '../utils/phone';
 import { displayEmail } from '../utils/displayEmail';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { hasChanges } from '../utils/hasChanges';
+import { listState } from '../utils/listState';
+import { suspendMessage } from '../utils/suspendMessage';
+import { useConfirm } from '../hooks/useConfirm';
+
+const EMPTY_CREATE_FORM = {
+  email: '',
+  password: '',
+  full_name: '',
+  phone: '',
+  role: ROLES.RELATIONSHIP_MANAGER,
+  age: '',
+  gender: '',
+};
+
+const editFormOf = (user) => ({
+  full_name: user?.full_name || '',
+  // Stored numbers are E.164 (+919876543210); edit them as the 10 digits the
+  // admin typed, and let the backend normalise on the way back.
+  phone: toLocalMobile(user?.phone),
+});
 
 export const Users = () => {
   // RTK Query hooks
@@ -41,19 +65,19 @@ export const Users = () => {
     search: search || undefined,
   };
 
-  const { currentData, isLoading, isFetching } = useGetAllUsersQuery(queryArgs, {
-    refetchOnMountOrArgChange: true,
-  });
+  const confirm = useConfirm();
+  const { data: usersData, tableProps } = listState(
+    useGetAllUsersQuery(queryArgs, { refetchOnMountOrArgChange: true })
+  );
   const [createUserMutation, { isLoading: isCreating }] = useCreateUserMutation();
   const [updateUserMutation, { isLoading: isUpdating }] = useUpdateUserMutation();
-  const [deleteUserMutation] = useDeleteUserMutation();
+  const [deleteUserMutation, { isLoading: isDeleting }] = useDeleteUserMutation();
   const dispatch = useDispatch();
 
-  // Use currentData (not data) so stale results from a previous search are not shown
-  const users = currentData?.data || [];
+  const users = usersData?.data || [];
   const tablePagination = buildTablePagination(
     currentPage,
-    currentData?.total ?? 0,
+    usersData?.total ?? 0,
     pageSize
   );
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -61,15 +85,8 @@ export const Users = () => {
   const [selectedUser, setSelectedUser] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [editErrors, setEditErrors] = useState({});
-  const [createForm, setCreateForm] = useState({
-    email: '',
-    password: '',
-    full_name: '',
-    phone: '',
-    role: ROLES.RELATIONSHIP_MANAGER,
-    age: '',
-    gender: ''
-  });
+  const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM);
+  const [initialCreateForm, setInitialCreateForm] = useState(EMPTY_CREATE_FORM);
   const [showPassword, setShowPassword] = useState(false);
   const [formErrors, setFormErrors] = useState({});
 
@@ -184,17 +201,6 @@ export const Users = () => {
       await createUserMutation(createForm).unwrap();
       toast.success(`${ROLE_LABELS[createForm.role]} created successfully!`);
       setIsCreateModalOpen(false);
-      setCreateForm({
-        email: '',
-        password: '',
-        full_name: '',
-        phone: '',
-        role: ROLES.RELATIONSHIP_MANAGER,
-        age: '',
-        gender: ''
-      });
-      setShowPassword(false);
-      setFormErrors({});
     } catch (error) {
       // Handle specific error cases
       let errorMessage = 'Failed to create user';
@@ -235,14 +241,18 @@ export const Users = () => {
     }
   };
 
+  const openCreateModal = () => {
+    const form = { ...EMPTY_CREATE_FORM, password: generateStrongPassword() };
+    setCreateForm(form);
+    setInitialCreateForm(form);
+    setShowPassword(false);
+    setFormErrors({});
+    setIsCreateModalOpen(true);
+  };
+
   const handleEdit = (user) => {
     setSelectedUser(user);
-    setEditForm({
-      full_name: user.full_name || '',
-      // Stored numbers are E.164 (+919876543210); edit them as the 10 digits the
-      // admin typed, and let the backend normalise on the way back.
-      phone: toLocalMobile(user.phone),
-    });
+    setEditForm(editFormOf(user));
     setEditErrors({});
     setIsEditModalOpen(true);
   };
@@ -262,7 +272,7 @@ export const Users = () => {
       toast.success('User updated successfully');
       setIsEditModalOpen(false);
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to update user');
+      toast.error(getApiErrorMessage(error, 'Failed to update user'));
     }
   };
 
@@ -274,20 +284,28 @@ export const Users = () => {
     const name = user.full_name || user.email;
     const suspending = user.is_active !== false;
     const isVendor = user.user_role === ROLES.VENDOR;
-    let message;
-    if (suspending) {
-      message = `Suspend ${name}? They will be signed out and can't sign in until you reactivate them.`;
-      if (isVendor) {
-        message += '\n\nTheir salon will also be taken off the website and app, so customers can no longer book it. ' +
-          'Existing bookings are not cancelled.';
-      }
-    } else {
-      message = `Reactivate ${name}? They will be able to sign in again.`;
-      if (isVendor) {
-        message += '\n\nTheir salon stays hidden. Turn it back on from the Salons page when it should be listed again.';
-      }
-    }
-    if (!window.confirm(message)) return;
+    const confirmed = await confirm(
+      suspending
+        ? {
+            title: `Suspend ${name}?`,
+            message: suspendMessage(name),
+            details: isVendor && [
+              'Their salon will also be taken off the website and app, so customers can no longer book it.',
+              'Existing bookings are not cancelled.',
+            ],
+            confirmLabel: 'Suspend user',
+            tone: 'danger',
+          }
+        : {
+            title: `Reactivate ${name}?`,
+            message: 'They will be able to sign in again.',
+            details: isVendor && [
+              'Their salon stays hidden. Turn it back on from the Salons page when it should be listed again.',
+            ],
+            confirmLabel: 'Reactivate user',
+          }
+    );
+    if (!confirmed) return;
 
     try {
       const result = await updateUserMutation({
@@ -302,24 +320,27 @@ export const Users = () => {
         toast.success(suspending ? 'User suspended' : 'User reactivated');
       }
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to update user');
+      toast.error(getApiErrorMessage(error, 'Failed to update user'));
     }
   };
 
   const handleDelete = async (user) => {
-    // Prevent deleting admin users
-    if (user.user_role === ROLES.ADMIN) {
-      toast.error('Cannot delete admin users');
-      return;
-    }
+    const name = user.full_name || user.email;
+    const confirmed = await confirm({
+      title: `Delete ${name}?`,
+      message: `This permanently deletes the account of ${name} (${displayEmail(user.email, user.phone)}). It cannot be undone.`,
+      details: ['To only stop them signing in, suspend the account instead. That can be reversed.'],
+      confirmLabel: 'Delete user',
+      tone: 'danger',
+      requireText: 'DELETE',
+    });
+    if (!confirmed) return;
 
-    if (window.confirm(`Are you sure you want to delete ${user.full_name || user.email}? This action cannot be undone.`)) {
-      try {
-        await deleteUserMutation(user.id).unwrap();
-        toast.success('User deleted successfully');
-      } catch (error) {
-        toast.error(error?.data?.detail || 'Failed to delete user');
-      }
+    try {
+      await deleteUserMutation(user.id).unwrap();
+      toast.success('User deleted successfully');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Failed to delete user'));
     }
   };
 
@@ -338,6 +359,13 @@ export const Users = () => {
       default:
         return 'secondary';
     }
+  };
+
+  const isFiltered = Boolean(search || roleFilter);
+  const clearFilters = () => {
+    setSearchInput('');
+    setSearch('');
+    setRoleFilter('');
   };
 
   const columns = [
@@ -389,24 +417,23 @@ export const Users = () => {
             Edit
           </Button>
           {row.user_role !== ROLES.ADMIN && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => handleToggleActive(row)}
-              disabled={isUpdating}
-            >
-              {row.is_active === false ? 'Reactivate' : 'Suspend'}
-            </Button>
+            <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.full_name || row.email}`} />}>
+              <DropdownItem
+                icon={row.is_active === false ? UserCheck : UserX}
+                label={row.is_active === false ? 'Reactivate' : 'Suspend'}
+                onClick={() => handleToggleActive(row)}
+                disabled={isUpdating}
+              />
+              <DropdownDivider />
+              <DropdownItem
+                icon={Trash2}
+                label="Delete"
+                variant="error"
+                onClick={() => handleDelete(row)}
+                disabled={isDeleting}
+              />
+            </Dropdown>
           )}
-          <Button 
-            size="sm" 
-            variant="danger" 
-            onClick={() => handleDelete(row)}
-            disabled={row.user_role === ROLES.ADMIN}
-            title={row.user_role === ROLES.ADMIN ? 'Cannot delete admin users' : 'Delete user'}
-          >
-            Delete
-          </Button>
         </div>
       ),
     },
@@ -419,18 +446,7 @@ export const Users = () => {
         subtitle="Manage all user accounts"
         actions={
         <button
-          onClick={() => {
-            setCreateForm({
-              email: '',
-              password: generateStrongPassword(),
-              full_name: '',
-              phone: '',
-              role: ROLES.RELATIONSHIP_MANAGER,
-              age: '',
-              gender: ''
-            });
-            setIsCreateModalOpen(true);
-          }}
+          onClick={openCreateModal}
           aria-label="Create Relationship Manager"
           className="px-4 py-2 max-lg:min-h-11 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
         >
@@ -467,9 +483,11 @@ export const Users = () => {
         <Table
           columns={columns}
           data={users}
-          isLoading={isLoading || isFetching}
+          {...tableProps}
           pagination={tablePagination}
           onPageChange={onPageChange}
+          emptyText={isFiltered ? 'No users match your search' : 'No users yet'}
+          onClearFilters={isFiltered ? clearFilters : undefined}
         />
       </Card>
 
@@ -478,11 +496,11 @@ export const Users = () => {
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
         title="Edit User"
+        isDirty={hasChanges(editForm, editFormOf(selectedUser))}
+        isBusy={isUpdating}
         footer={
           <div className="form-actions">
-            <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
-              Cancel
-            </Button>
+            <ModalCloseButton />
             <Button variant="primary" onClick={handleUpdate} disabled={isUpdating}>
               {isUpdating ? 'Saving...' : 'Save Changes'}
             </Button>
@@ -517,39 +535,13 @@ export const Users = () => {
       {/* Create User Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => {
-          setIsCreateModalOpen(false);
-          setCreateForm({ 
-            email: '', 
-            password: generateStrongPassword(), 
-            full_name: '', 
-            phone: '', 
-            role: ROLES.RELATIONSHIP_MANAGER,
-            age: '',
-            gender: ''
-          });
-          setShowPassword(false);
-          setFormErrors({});
-        }}
+        onClose={() => setIsCreateModalOpen(false)}
+        isDirty={hasChanges(createForm, initialCreateForm)}
+        isBusy={isCreating}
         title="Create New Relationship Manager"
         footer={
           <div className="form-actions">
-            <Button variant="outline" onClick={() => {
-              setIsCreateModalOpen(false);
-              setCreateForm({ 
-                email: '', 
-                password: generateStrongPassword(), 
-                full_name: '', 
-                phone: '', 
-                role: ROLES.RELATIONSHIP_MANAGER,
-                age: '',
-                gender: ''
-              });
-              setShowPassword(false);
-              setFormErrors({});
-            }}>
-              Cancel
-            </Button>
+            <ModalCloseButton />
             <Button variant="primary" onClick={handleCreateUser} disabled={isCreating}>
               {isCreating ? 'Creating...' : (
                 <>

@@ -1,13 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
-import axios from 'axios';
 import { Table } from '../components/common/Table';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { StatusBadge } from '../components/common/Badge';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { ImageViewer } from '../components/common/ImageViewer';
 import { toast } from 'react-toastify';
 import { format } from 'date-fns';
@@ -19,55 +17,30 @@ import {
 import { usePagination } from '../hooks/usePagination';
 import { buildEstimatedPagination } from '../utils/pagination';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
-
-// Helper function to extract storage path from URL or return path as-is
-const extractStoragePath = (urlOrPath) => {
-  if (!urlOrPath) return null;
-  
-  // If it's already a path (doesn't start with http), return as-is
-  if (!urlOrPath.startsWith('http')) {
-    return urlOrPath;
-  }
-  
-  // Extract path from URL
-  try {
-    const url = new URL(urlOrPath);
-    const pathParts = url.pathname.split('/');
-    const bucketIndex = pathParts.findIndex(part => part === 'salon-agreement');
-    if (bucketIndex !== -1) {
-      return pathParts.slice(bucketIndex + 1).join('/');
-    }
-  } catch (e) {
-    console.error('Failed to parse URL:', e);
-  }
-  
-  return urlOrPath;
-};
-
-// Helper function to get signed URL for agreement document
-const getAgreementDocumentSignedUrl = async (pathOrUrl) => {
-  const path = extractStoragePath(pathOrUrl);
-  const token = localStorage.getItem('access_token');
-  const response = await axios.get(`${BACKEND_URL}/api/v1/upload/agreement-document/signed-url`, {
-    params: { path },
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  return response.data.signedUrl;
-};
+import { AgreementButton } from '../components/salons/AgreementButton';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { listState } from '../utils/listState';
 
 export const PendingSalons = () => {
-  const { currentPage, onPageChange, offset, pageSize } = usePagination([]);
+  const { currentPage, onPageChange, offset, pageSize } = usePagination();
 
   // RTK Query hooks
-  const { data: pendingData, isLoading, isFetching } = useGetPendingSalonsQuery({
-    limit: pageSize,
-    offset,
-  });
+  const { data: pendingData, tableProps } = listState(
+    useGetPendingSalonsQuery({ limit: pageSize, offset })
+  );
   const [approveRequest] = useApproveVendorRequestMutation();
   const [rejectRequest] = useRejectVendorRequestMutation();
   
   const pendingRequests = pendingData?.data || pendingData || [];
+  const { isLoading, isRefreshing, error: listError } = tableProps;
+  const isSettled = !isLoading && !isRefreshing && !listError;
+  const isEmpty = isSettled && pendingRequests.length === 0;
+
+  // Approving the last request of a later page leaves that page empty.
+  useEffect(() => {
+    if (isEmpty && currentPage > 1) onPageChange(currentPage - 1);
+  }, [isEmpty, currentPage, onPageChange]);
+
   const tablePagination = buildEstimatedPagination(currentPage, pendingRequests, pageSize);
   
   const [selectedRequest, setSelectedRequest] = useState(null);
@@ -122,7 +95,7 @@ export const PendingSalons = () => {
       setCustomFee('');
       setSelectedRequest(null);
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to approve salon submission');
+      toast.error(getApiErrorMessage(error, 'Failed to approve salon submission'));
     } finally {
       setProcessing(false);
     }
@@ -147,7 +120,7 @@ export const PendingSalons = () => {
       setRejectionReason('');
       setSelectedRequest(null);
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to reject salon submission');
+      toast.error(getApiErrorMessage(error, 'Failed to reject salon submission'));
     } finally {
       setProcessing(false);
     }
@@ -260,24 +233,13 @@ export const PendingSalons = () => {
 
   return (
     <div className="space-y-4 lg:space-y-6">
-      {/* Background refresh indicator - shows mini spinner while refreshing cached data */}
-      {isFetching && pendingData && (
-        <div className="fixed top-16 right-4 z-50 bg-blue-500 text-white px-4 py-2 rounded-lg shadow-lg flex items-center space-x-2 animate-pulse">
-          <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-          <span className="text-sm font-medium">Updating...</span>
-        </div>
-      )}
-      
       <PageHeader
         title="Pending Salon Submissions"
         subtitle="Review and approve salon submissions from relationship managers"
       />
 
       <Card flush>
-        {pendingRequests.length === 0 ? (
+        {isEmpty && currentPage === 1 ? (
           <div className="text-center py-8 lg:py-12">
             <div className="text-gray-400 text-5xl mb-4">✓</div>
             <h3 className="text-lg font-semibold text-gray-900 mb-2">All caught up!</h3>
@@ -287,7 +249,8 @@ export const PendingSalons = () => {
           <Table
             columns={columns}
             data={pendingRequests}
-            isLoading={isLoading || isFetching}
+            {...tableProps}
+            isLoading={isLoading || isEmpty}
             pagination={tablePagination}
             onPageChange={onPageChange}
           />
@@ -300,6 +263,8 @@ export const PendingSalons = () => {
         onClose={() => setIsReviewModalOpen(false)}
         title="Review Salon Submission"
         size="xl"
+        initialFocus="dialog"
+        isBusy={processing}
       >
         {selectedRequest && (
           <div className="space-y-4 lg:space-y-6">
@@ -430,24 +395,7 @@ export const PendingSalons = () => {
                         <p className="text-sm text-gray-600 mt-1">Review the uploaded agreement document before approval</p>
                       </div>
                     </div>
-                    <a 
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        try {
-                          const signedUrl = await getAgreementDocumentSignedUrl(selectedRequest.registration_certificate);
-                          window.open(signedUrl, '_blank', 'noopener,noreferrer');
-                        } catch (error) {
-                          console.error('Failed to get signed URL:', error);
-                        }
-                      }}
-                      className="inline-flex items-center gap-2 px-4 sm:px-6 py-3 max-sm:w-full max-sm:justify-center bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg cursor-pointer"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                      </svg>
-                      View Agreement Document
-                    </a>
+                    <AgreementButton document={selectedRequest.registration_certificate} />
                   </div>
                 </div>
               </div>
@@ -809,6 +757,8 @@ export const PendingSalons = () => {
           setRejectionReason('');
         }}
         title="Reject Salon Submission"
+        isDirty={rejectionReason.trim() !== ''}
+        isBusy={processing}
       >
         <div className="space-y-4">
           <p className="text-gray-600">
@@ -827,16 +777,7 @@ export const PendingSalons = () => {
             />
           </div>
           <div className="form-actions pt-4 border-t">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setIsRejectModalOpen(false);
-                setRejectionReason('');
-              }}
-              disabled={processing}
-            >
-              Cancel
-            </Button>
+            <ModalCloseButton />
             <Button
               variant="danger"
               onClick={handleReject}

@@ -11,12 +11,15 @@ import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge, StatusBadge } from '../components/common/Badge';
 import { format } from 'date-fns';
 import { toast } from 'react-toastify';
 import { usePagination } from '../hooks/usePagination';
 import { paginateClient, buildTablePagination } from '../utils/pagination';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { listState } from '../utils/listState';
 
 // Mirrors ALLOWED_TRANSITIONS in backend product_order_service.py. `paid` is
 // only ever set by the payment flow, so it is never offered here.
@@ -74,7 +77,8 @@ const describeEvent = (e) => {
 export const ProductOrders = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const { currentPage, onPageChange, pageSize } = usePagination(statusFilter);
-  const { data: ordersData, isLoading } = useGetAllProductOrdersQuery();
+  const confirm = useConfirm();
+  const { data: ordersData, tableProps } = listState(useGetAllProductOrdersQuery());
   const [updateOrderStatus, { isLoading: isUpdatingStatus }] = useUpdateProductOrderStatusMutation();
   const [updateShipment, { isLoading: isSavingShipment }] = useUpdateProductOrderShipmentMutation();
   const [markRefunded, { isLoading: isMarkingRefunded }] = useMarkProductOrderRefundedMutation();
@@ -112,7 +116,24 @@ export const ProductOrders = () => {
         .filter(([, v]) => v !== '')
     );
 
+  const confirmCancel = () => {
+    const isPaid = selectedOrder.payment_status === 'completed';
+    const amount = `₹${selectedOrder.total_amount.toLocaleString('en-IN')}`;
+    return confirm({
+      title: `Cancel order ${selectedOrder.order_number}?`,
+      message: `Order ${selectedOrder.order_number} for ${amount} will be cancelled. This cannot be undone.`,
+      details: isPaid && [
+        restock ? 'The items go back into stock.' : 'The items do not go back into stock.',
+        `This does not refund the customer. You must refund ${amount} in Razorpay, then mark it refunded here.`,
+      ],
+      confirmLabel: 'Cancel order',
+      cancelLabel: 'Keep order',
+      tone: 'danger',
+    });
+  };
+
   const handleUpdateStatus = async () => {
+    if (newStatus === 'cancelled' && !(await confirmCancel())) return;
     try {
       const res = await updateOrderStatus({
         orderId: selectedOrder.id,
@@ -132,15 +153,18 @@ export const ProductOrders = () => {
       }
       setIsViewModalOpen(false);
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to update order status');
+      toast.error(getApiErrorMessage(error, 'Failed to update order status'));
     }
   };
 
   const handleMarkRefunded = async () => {
-    if (!window.confirm(
-      `Mark order ${selectedOrder.order_number} as refunded? Do this only after the refund `
-      + 'has gone through in the Razorpay dashboard. This does not send any money.'
-    )) return;
+    const confirmed = await confirm({
+      title: `Mark order ${selectedOrder.order_number} as refunded?`,
+      message:
+        'Do this only after the refund has gone through in the Razorpay dashboard. This does not send any money.',
+      confirmLabel: 'Mark refunded',
+    });
+    if (!confirmed) return;
     try {
       const res = await markRefunded({
         orderId: selectedOrder.id,
@@ -149,7 +173,7 @@ export const ProductOrders = () => {
       setSelectedOrder((prev) => ({ ...prev, ...res.order }));
       toast.success('Refund recorded');
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to record the refund');
+      toast.error(getApiErrorMessage(error, 'Failed to record the refund'));
     }
   };
 
@@ -159,7 +183,7 @@ export const ProductOrders = () => {
       setSelectedOrder((prev) => ({ ...prev, ...res.order }));
       toast.success('Tracking details saved');
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to save tracking details');
+      toast.error(getApiErrorMessage(error, 'Failed to save tracking details'));
     }
   };
 
@@ -298,9 +322,11 @@ export const ProductOrders = () => {
         <Table
           columns={columns}
           data={paginatedOrders}
-          isLoading={isLoading}
+          {...tableProps}
           pagination={tablePagination}
           onPageChange={onPageChange}
+          emptyText={statusFilter ? 'No orders with this status' : 'No product orders yet'}
+          onClearFilters={statusFilter ? () => setStatusFilter('') : undefined}
         />
       </Card>
 
@@ -310,11 +336,11 @@ export const ProductOrders = () => {
         onClose={() => setIsViewModalOpen(false)}
         title="Order Details"
         size="lg"
+        initialFocus="dialog"
+        isBusy={isUpdatingStatus || isSavingShipment || isMarkingRefunded}
         footer={
           <div className="form-actions">
-            <Button variant="outline" onClick={() => setIsViewModalOpen(false)}>
-              Close
-            </Button>
+            <ModalCloseButton>Close</ModalCloseButton>
             {canSaveShipmentOnly ? (
               <Button variant="primary" onClick={handleSaveShipment} disabled={isSavingShipment}>
                 {isSavingShipment ? 'Saving...' : 'Save Tracking'}

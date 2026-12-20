@@ -22,11 +22,14 @@ import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Textarea } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
 import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
 import { usePagination } from '../hooks/usePagination';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { hasChanges } from '../utils/hasChanges';
+import { listState } from '../utils/listState';
 import { buildTablePagination } from '../utils/pagination';
 import { StockAdjustModal } from '../components/products/StockAdjustModal';
 
@@ -69,13 +72,14 @@ const Products = () => {
   );
 
   // ---- API Hooks ----
-  const { data: productsData, isLoading } = useGetAllProductsQuery({
+  const query = useGetAllProductsQuery({
     category: categoryFilter || undefined,
     is_featured: featuredFilter === '' ? undefined : featuredFilter === 'true',
     search: searchQuery || undefined,
     limit: pageSize,
     offset,
   });
+  const { data: productsData, tableProps } = listState(query);
   const { data: categoriesData } = useGetProductCategoriesQuery();
   const [createProduct, { isLoading: isCreating }] = useCreateProductMutation();
   const [updateProduct, { isLoading: isUpdating }] = useUpdateProductMutation();
@@ -83,27 +87,40 @@ const Products = () => {
 
   const products = productsData?.products || [];
   const categories = categoriesData?.categories || [];
-  const tablePagination = buildTablePagination(
-    currentPage,
-    productsData?.total ?? products.length,
-    pageSize
-  );
+  const tableTotal = productsData?.total ?? products.length;
+  const tablePagination = buildTablePagination(currentPage, tableTotal, pageSize);
 
   // ---- Modal / Form State ----
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [initialForm, setInitialForm] = useState(EMPTY_FORM);
   const [pendingFiles, setPendingFiles] = useState([]);
   // Stock modal reads the live row from the list so it updates after each change.
   const [stockProductId, setStockProductId] = useState(null);
   const stockProduct = products.find((p) => p.id === stockProductId) || null;
 
   // ---- Helpers ----
-  const resetForm = () => {
-    setForm({ ...EMPTY_FORM });
-    setSelectedProduct(null);
+  const isDirty = pendingFiles.length > 0 || hasChanges(form, initialForm);
+
+  const startForm = (values, product = null) => {
+    setForm(values);
+    setInitialForm(values);
+    setSelectedProduct(product);
     setPendingFiles([]);
+  };
+  const closeForm = () => {
+    setIsCreateModalOpen(false);
+    setIsEditModalOpen(false);
+    setSelectedProduct(null);
+  };
+
+  const hasFilters = Boolean(searchQuery || categoryFilter || featuredFilter);
+  const clearFilters = () => {
+    setSearchQuery('');
+    setCategoryFilter('');
+    setFeaturedFilter('');
   };
 
   const updateField = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
@@ -250,18 +267,15 @@ const Products = () => {
 
       await createProduct(payload).unwrap();
       toast.success('Product created successfully');
-      setIsCreateModalOpen(false);
-      resetForm();
+      closeForm();
     } catch (error) {
       setIsUploading(false);
-      const msg = error?.data?.detail || error?.data?.message || error?.message || 'Failed to create product';
-      toast.error(msg);
+      toast.error(getApiErrorMessage(error, 'Failed to create product'));
     }
   };
 
   const handleOpenEdit = (product) => {
-    setSelectedProduct(product);
-    setForm({
+    startForm({
       name: product.name || '',
       description: product.description || '',
       short_description: product.short_description || '',
@@ -278,7 +292,7 @@ const Products = () => {
       weight: product.weight || '',
       b2b_discount_price: product.b2b_discount_price ?? '',
       b2b_discount_percentage: product.b2b_discount_percentage ?? '',
-    });
+    }, product);
     setIsEditModalOpen(true);
   };
 
@@ -294,12 +308,10 @@ const Products = () => {
         data: payload,
       }).unwrap();
       toast.success('Product updated successfully');
-      setIsEditModalOpen(false);
-      resetForm();
+      closeForm();
     } catch (error) {
       setIsUploading(false);
-      const msg = error?.data?.detail || error?.data?.message || error?.message || 'Failed to update product';
-      toast.error(msg);
+      toast.error(getApiErrorMessage(error, 'Failed to update product'));
     }
   };
 
@@ -311,7 +323,7 @@ const Products = () => {
       }).unwrap();
       toast.success(product.is_active ? 'Product deactivated' : 'Product activated');
     } catch (error) {
-      toast.error('Failed to toggle product status');
+      toast.error(getApiErrorMessage(error, 'Failed to change the product status'));
     }
   };
 
@@ -323,7 +335,7 @@ const Products = () => {
       }).unwrap();
       toast.success(product.is_featured ? 'Removed from featured' : 'Added to featured');
     } catch (error) {
-      toast.error('Failed to toggle featured status');
+      toast.error(getApiErrorMessage(error, 'Failed to change the featured status'));
     }
   };
 
@@ -507,7 +519,7 @@ const Products = () => {
           value={form.b2b_discount_price}
           onChange={(e) => updateField('b2b_discount_price', e.target.value)}
           placeholder="299.00"
-          helperText="Special price shown to Vendors and Regular Buyers"
+          help="Special price shown to Vendors and Regular Buyers"
         />
       </div>
 
@@ -699,9 +711,9 @@ const Products = () => {
     <div className="space-y-4 lg:space-y-6">
       <PageHeader
         title="Products"
-        subtitle={`Manage your product catalog (${products.length} product${products.length !== 1 ? 's' : ''})`}
+        subtitle={`Manage your product catalog${productsData ? ` (${tableTotal} product${tableTotal !== 1 ? 's' : ''})` : ''}`}
         actions={
-          <Button variant="primary" onClick={() => { resetForm(); setIsCreateModalOpen(true); }}>
+          <Button variant="primary" onClick={() => { startForm(EMPTY_FORM); setIsCreateModalOpen(true); }}>
             + Add Product
           </Button>
         }
@@ -784,10 +796,10 @@ const Products = () => {
           )}
 
           {/* Clear filters */}
-          {(searchQuery || categoryFilter || featuredFilter) && (
+          {hasFilters && (
             <button
               type="button"
-              onClick={() => { setSearchQuery(''); setCategoryFilter(''); setFeaturedFilter(''); }}
+              onClick={clearFilters}
               className="ml-auto max-lg:min-h-9 text-xs font-medium text-orange-600 hover:text-orange-700 underline whitespace-nowrap"
             >
               Clear all filters
@@ -800,8 +812,10 @@ const Products = () => {
       <Card flush>
         <Table
           columns={columns}
+          {...tableProps}
           data={products}
-          isLoading={isLoading}
+          emptyText={hasFilters ? 'No products match your filters' : 'No products yet. Use "Add Product" to create one.'}
+          onClearFilters={hasFilters ? clearFilters : undefined}
           pagination={tablePagination}
           onPageChange={onPageChange}
         />
@@ -810,12 +824,14 @@ const Products = () => {
       {/* Create Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => { setIsCreateModalOpen(false); resetForm(); }}
+        onClose={closeForm}
+        isDirty={isDirty}
+        isBusy={isCreating || isUploading}
         title="Add New Product"
         size="lg"
         footer={
           <div className="form-actions">
-            <Button variant="outline" disabled={isUploading} onClick={() => { setIsCreateModalOpen(false); resetForm(); }}>Cancel</Button>
+            <ModalCloseButton />
             <Button variant="primary" onClick={handleCreate} disabled={!isFormValid || isCreating || isUploading}>
               {isUploading ? 'Uploading...' : isCreating ? 'Creating...' : 'Create Product'}
             </Button>
@@ -828,12 +844,14 @@ const Products = () => {
       {/* Edit Modal */}
       <Modal
         isOpen={isEditModalOpen}
-        onClose={() => { setIsEditModalOpen(false); resetForm(); }}
+        onClose={closeForm}
+        isDirty={isDirty}
+        isBusy={isUpdating || isUploading}
         title={`Edit: ${selectedProduct?.name || 'Product'}`}
         size="lg"
         footer={
           <div className="form-actions">
-            <Button variant="outline" disabled={isUploading} onClick={() => { setIsEditModalOpen(false); resetForm(); }}>Cancel</Button>
+            <ModalCloseButton />
             <Button variant="primary" onClick={handleUpdate} disabled={!isFormValid || isUpdating || isUploading}>
               {isUploading ? 'Uploading...' : isUpdating ? 'Saving...' : 'Save Changes'}
             </Button>

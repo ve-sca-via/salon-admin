@@ -16,6 +16,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../test/mswServer';
+import { answerConfirm, withConfirm } from '../test/confirm';
 import { notificationApi } from '../services/api/notificationApi';
 import { salonApi } from '../services/api/salonApi';
 import { productApi } from '../services/api/productApi';
@@ -94,7 +95,7 @@ function renderPage() {
   return render(
     <Provider store={store}>
       <MemoryRouter>
-        <Notifications />
+        {withConfirm(<Notifications />)}
       </MemoryRouter>
     </Provider>,
   );
@@ -106,7 +107,6 @@ beforeEach(() => {
   campaigns = [makeCampaign()];
   calls = [];
   vi.clearAllMocks();
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   registerHandlers();
 });
 
@@ -210,7 +210,11 @@ describe('delete', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await answerConfirm(user, 'Delete this draft?', 'Cancel');
+    expect(calls).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await answerConfirm(user, 'Delete this draft?', 'Delete draft');
     await waitFor(() => expect(calls).toContainEqual(['delete', 'c1']));
-    expect(window.confirm).toHaveBeenCalled();
   });
 });

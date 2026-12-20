@@ -7,6 +7,10 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import axiosBaseQuery from './baseQuery';
 
+// The server looks up related profiles by ID in one request, so ask for the
+// whole directory in pages of this size rather than all at once.
+const DIRECTORY_PAGE = 200;
+
 export const salonApi = createApi({
   reducerPath: 'salonApi',
   baseQuery: axiosBaseQuery(),
@@ -28,6 +32,31 @@ export const salonApi = createApi({
           : [{ type: 'Salons', id: 'LIST' }],
       keepUnusedDataFor: 300, // Cache for 5 minutes
       refetchOnReconnect: true, // Refetch on network reconnection
+    }),
+
+    // Every salon, for screens that search and count on the client. If any page
+    // fails the whole request fails: a partial list would look complete.
+    getSalonDirectory: builder.query({
+      queryFn: async (_arg, _api, _extraOptions, baseQuery) => {
+        const salons = new Map();
+        for (let offset = 0; ; offset += DIRECTORY_PAGE) {
+          const { data, error } = await baseQuery({
+            url: '/api/v1/admin/salons',
+            method: 'get',
+            params: { limit: DIRECTORY_PAGE, offset },
+          });
+          if (error) return { error };
+          const rows = data?.data || [];
+          const countBefore = salons.size;
+          // By id: pages can overlap when a salon is added in between.
+          rows.forEach((salon) => salons.set(salon.id, salon));
+          if (rows.length < DIRECTORY_PAGE || salons.size === countBefore) break;
+        }
+        return { data: { data: [...salons.values()] } };
+      },
+      providesTags: [{ type: 'Salons', id: 'LIST' }],
+      keepUnusedDataFor: 300,
+      refetchOnReconnect: true,
     }),
 
     // Get pending salons (vendor join requests)
@@ -119,7 +148,7 @@ export const salonApi = createApi({
       // Optimistic update for instant UI feedback
       async onQueryStarted({ salonId, data }, { dispatch, queryFulfilled }) {
         const patchResult = dispatch(
-          salonApi.util.updateQueryData('getAllSalons', {}, (draft) => {
+          salonApi.util.updateQueryData('getSalonDirectory', undefined, (draft) => {
             const salon = draft.data?.find(s => s.id === salonId);
             if (salon) {
               Object.assign(salon, data);
@@ -157,7 +186,7 @@ export const salonApi = createApi({
       // Optimistic update for instant UI feedback
       async onQueryStarted({ salonId, isActive }, { dispatch, queryFulfilled }) {
         const patchResult = dispatch(
-          salonApi.util.updateQueryData('getAllSalons', {}, (draft) => {
+          salonApi.util.updateQueryData('getSalonDirectory', undefined, (draft) => {
             const salon = draft.data?.find(s => s.id === salonId);
             if (salon) salon.is_active = isActive;
           })
@@ -188,6 +217,7 @@ export const salonApi = createApi({
 
 export const {
   useGetAllSalonsQuery,
+  useGetSalonDirectoryQuery,
   useGetPendingSalonsQuery,
   useApproveVendorRequestMutation,
   useResendApprovalEmailMutation,

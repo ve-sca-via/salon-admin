@@ -3,8 +3,7 @@ import { toast } from 'react-toastify';
 import { Card, StatStrip } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Table } from '../components/common/Table';
 import {
   useGetAllRMsQuery,
@@ -12,9 +11,13 @@ import {
   useUpdateRMProfileMutation,
 } from '../services/api/userApi';
 import { usePagination } from '../hooks/usePagination';
-import { buildEstimatedPagination } from '../utils/pagination';
+import { buildEstimatedPagination, buildTablePagination } from '../utils/pagination';
 import { format } from 'date-fns';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { hasChanges } from '../utils/hasChanges';
+import { listState } from '../utils/listState';
+import { suspendMessage } from '../utils/suspendMessage';
+import { useConfirm } from '../hooks/useConfirm';
 
 function formatDateForInput(dateValue) {
   if (!dateValue) return '';
@@ -22,32 +25,42 @@ function formatDateForInput(dateValue) {
   return str.includes('T') ? str.split('T')[0] : str.slice(0, 10);
 }
 
+const isRmActive = (rm) => rm.profiles?.is_active ?? rm.is_active ?? true;
+
+const editFormOf = (rm) => ({
+  full_name: rm?.profiles?.full_name || rm?.full_name || '',
+  email: rm?.profiles?.email || rm?.email || '',
+  employee_id: rm?.employee_id || '',
+  assigned_territories: Array.isArray(rm?.assigned_territories)
+    ? rm.assigned_territories.join(', ')
+    : (rm?.assigned_territories || ''),
+  joining_date: formatDateForInput(rm?.joining_date),
+  manager_notes: rm?.manager_notes || '',
+  is_active: rm ? isRmActive(rm) : true,
+});
+
 export const RMManagement = () => {
   // RTK Query hooks
-  const { currentPage, onPageChange, offset, pageSize } = usePagination([]);
-  const { data: rmsData, isLoading } = useGetAllRMsQuery({ limit: pageSize, offset });
+  const { currentPage, onPageChange, offset, pageSize } = usePagination();
+  const confirm = useConfirm();
+  const { data: rmsData, tableProps } = listState(useGetAllRMsQuery({ limit: pageSize, offset }));
   const [updateRMProfile, { isLoading: isUpdating }] = useUpdateRMProfileMutation();
   const [reassignRMSalons, { isLoading: isReassigning }] = useReassignRMSalonsMutation();
-  // Every RM, not just this page, for the "move salons to" picker.
-  const { data: allRmsData } = useGetAllRMsQuery({ limit: 500, offset: 0 });
-  
+  // Every RM, not just this page: for the tiles, the page count and the "move salons to" picker.
+  const { data: allRmsData, isLoading: isLoadingAll } = useGetAllRMsQuery({ limit: 500, offset: 0 });
+
   const rms = rmsData?.data || rmsData || [];
-  const tablePagination = buildEstimatedPagination(currentPage, rms, pageSize);
-  
+  const allRms = allRmsData?.data || allRmsData || [];
+  const tablePagination = allRmsData
+    ? buildTablePagination(currentPage, allRms.length, pageSize)
+    : buildEstimatedPagination(currentPage, rms, pageSize);
+
   const [selectedRM, setSelectedRM] = useState(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
   const [reassignTargetId, setReassignTargetId] = useState('');
-  const [editFormData, setEditFormData] = useState({
-    full_name: '',
-    email: '',
-    employee_id: '',
-    assigned_territories: '',
-    joining_date: '',
-    manager_notes: '',
-    is_active: true,
-  });
+  const [editFormData, setEditFormData] = useState(editFormOf(null));
 
   const openDetailModal = (rm) => {
     setSelectedRM(rm);
@@ -56,22 +69,10 @@ export const RMManagement = () => {
 
   const openEditModal = (rm) => {
     setSelectedRM(rm);
-    setEditFormData({
-      full_name: rm.profiles?.full_name || rm.full_name || '',
-      email: rm.profiles?.email || rm.email || '',
-      employee_id: rm.employee_id || '',
-      assigned_territories: Array.isArray(rm.assigned_territories)
-        ? rm.assigned_territories.join(', ')
-        : (rm.assigned_territories || ''),
-      joining_date: formatDateForInput(rm.joining_date),
-      manager_notes: rm.manager_notes || '',
-      is_active: rm.profiles?.is_active ?? rm.is_active ?? true,
-    });
+    setEditFormData(editFormOf(rm));
     setIsEditModalOpen(true);
   };
 
-  const isRmActive = (rm) => rm.profiles?.is_active ?? rm.is_active ?? true;
-  const allRms = allRmsData?.data || allRmsData || [];
   const reassignTargets = selectedRM
     ? allRms.filter((rm) => rm.id !== selectedRM.id && isRmActive(rm))
     : [];
@@ -108,7 +109,19 @@ export const RMManagement = () => {
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
-    
+
+    if (isRmActive(selectedRM) && !editFormData.is_active) {
+      const name = editFormData.full_name.trim() || 'this RM';
+      const confirmed = await confirm({
+        title: `Deactivate ${name}?`,
+        message: suspendMessage(name),
+        details: ['Their salons stay assigned to them. Use "Move salons" to hand them to another RM.'],
+        confirmLabel: 'Deactivate RM',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+    }
+
     try {
       const updateData = {
         full_name: editFormData.full_name.trim(),
@@ -214,13 +227,12 @@ export const RMManagement = () => {
     },
   ];
 
-  // Calculate statistics
-  const totalRMs = rms.length;
-  const totalScore = rms.reduce((sum, rm) => sum + (rm.performance_score || 0), 0);
-  const avgScore = totalRMs > 0 ? (totalScore / totalRMs).toFixed(1) : 0;
-  const topRM = rms.length > 0 
-    ? rms.reduce((max, rm) => (rm.performance_score || 0) > (max.performance_score || 0) ? rm : max, rms[0]) 
-    : null;
+  const totalScore = allRms.reduce((sum, rm) => sum + (rm.performance_score || 0), 0);
+  const topRM = allRms.reduce(
+    (max, rm) => (!max || (rm.performance_score || 0) > (max.performance_score || 0) ? rm : max),
+    null
+  );
+  const tile = (value) => (allRmsData ? value : '—');
 
   return (
     <div className="space-y-4 lg:space-y-6">
@@ -230,14 +242,14 @@ export const RMManagement = () => {
       />
 
       <StatStrip
-        isLoading={isLoading}
+        isLoading={isLoadingAll}
         items={[
-          { label: 'Total RMs', value: totalRMs },
-          { label: 'Total score', value: totalScore, className: 'text-green-600' },
-          { label: 'Average score', value: avgScore, className: 'text-purple-600' },
+          { label: 'Total RMs', value: tile(allRms.length) },
+          { label: 'Total score', value: tile(totalScore), className: 'text-green-600' },
+          { label: 'Average score', value: tile(allRms.length ? (totalScore / allRms.length).toFixed(1) : 0), className: 'text-purple-600' },
           {
-            label: `Top: ${topRM?.profiles?.full_name || 'N/A'}`,
-            value: topRM?.performance_score || 0,
+            label: topRM ? `Top: ${topRM.profiles?.full_name || 'Unnamed'}` : 'Top score',
+            value: tile(topRM?.performance_score || 0),
             className: 'text-blue-600',
           },
         ]}
@@ -247,21 +259,14 @@ export const RMManagement = () => {
       <Card flush>
         <div className="lg:p-6">
           <h2 className="text-xl font-semibold text-gray-900 mb-4 max-lg:hidden">All Relationship Managers</h2>
-          {rms.length === 0 ? (
-            <div className="text-center py-8 lg:py-12">
-              <div className="text-gray-400 text-5xl mb-4">👥</div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">No RMs Found</h3>
-              <p className="text-gray-600">No relationship managers registered yet</p>
-            </div>
-          ) : (
-            <Table
-              columns={columns}
-              data={rms}
-              isLoading={isLoading}
-              pagination={tablePagination}
-              onPageChange={onPageChange}
-            />
-          )}
+          <Table
+            {...tableProps}
+            columns={columns}
+            data={rms}
+            pagination={tablePagination}
+            onPageChange={onPageChange}
+            emptyText="No relationship managers yet"
+          />
         </div>
       </Card>
 
@@ -387,6 +392,8 @@ export const RMManagement = () => {
         isOpen={isEditModalOpen}
         onClose={() => setIsEditModalOpen(false)}
         title="Edit RM Profile"
+        isDirty={hasChanges(editFormData, editFormOf(selectedRM))}
+        isBusy={isUpdating}
       >
         {selectedRM && (
           <form onSubmit={handleEditSubmit} className="space-y-4 lg:space-y-6">
@@ -499,14 +506,7 @@ export const RMManagement = () => {
 
             {/* Action Buttons */}
             <div className="form-actions pt-4 border-t">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setIsEditModalOpen(false)}
-                disabled={isUpdating}
-              >
-                Cancel
-              </Button>
+              <ModalCloseButton variant="ghost" />
               <Button
                 type="submit"
                 variant="primary"
@@ -524,6 +524,7 @@ export const RMManagement = () => {
         isOpen={isReassignModalOpen}
         onClose={() => setIsReassignModalOpen(false)}
         title="Move salons to another RM"
+        isBusy={isReassigning}
       >
         {selectedRM && (
           <div className="space-y-4">
@@ -550,14 +551,7 @@ export const RMManagement = () => {
               </select>
             </div>
             <div className="form-actions pt-4 border-t">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setIsReassignModalOpen(false)}
-                disabled={isReassigning}
-              >
-                Cancel
-              </Button>
+              <ModalCloseButton variant="ghost" />
               <Button
                 type="button"
                 variant="primary"

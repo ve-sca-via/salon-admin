@@ -1,11 +1,12 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
+import { Scissors } from 'lucide-react';
+import { toast } from 'react-toastify';
 import {
   useGetAllServiceCategoriesQuery,
   useCreateServiceCategoryMutation,
   useUpdateServiceCategoryMutation,
   useToggleServiceCategoryStatusMutation,
   useDeleteServiceCategoryMutation,
-  useUploadServiceCategoryIconMutation,
   useGetSubcategoriesByCategoryQuery,
   useCreateSubcategoryMutation,
   useUpdateSubcategoryMutation,
@@ -13,178 +14,132 @@ import {
   useDeleteSubcategoryMutation,
   useGetAllSubcategoriesQuery,
 } from '../services/api/serviceCategoryApi';
-import { Card } from '../components/common/Card';
+import { Badge, StatusBadge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
-import { Input, Textarea } from '../components/common/FormElements';
-import { Table } from '../components/common/Table';
-import { PageHeader } from '../components/common/PageHeader';
-import { Modal } from '../components/common/Modal';
-import { Badge } from '../components/common/Badge';
+import { Card } from '../components/common/Card';
 import { Dropdown, DropdownItem, DropdownDivider, DropdownTrigger } from '../components/common/Dropdown';
-import { toast } from 'react-toastify';
+import { PageHeader } from '../components/common/PageHeader';
+import { Table } from '../components/common/Table';
+import { CategoryDialog } from '../components/services/CategoryDialog';
+import { useConfirm } from '../hooks/useConfirm';
 import { usePagination } from '../hooks/usePagination';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { listState } from '../utils/listState';
 import { buildEstimatedPagination } from '../utils/pagination';
 
-// =====================================================
-// SUBCATEGORY PANEL COMPONENT
-// =====================================================
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+const CategoryIcon = ({ item }) => (
+  <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded bg-gray-100 text-gray-400">
+    {item.icon_url ? (
+      <img src={item.icon_url} alt="" className="h-full w-full object-cover" />
+    ) : (
+      <Scissors className="h-5 w-5" aria-hidden />
+    )}
+  </div>
+);
+
+/**
+ * Confirmations and result messages shared by both levels.
+ *   save    create or update; asks first when saving switches the item off
+ *   toggle  activate / deactivate
+ *   remove  delete
+ */
+const useItemActions = ({ noun, setActive, remove, deleteDetails }) => {
+  const confirm = useConfirm();
+
+  // Checked in the backend: an inactive category only leaves the list salons
+  // pick from when adding a service.
+  const confirmDeactivate = (item) =>
+    confirm({
+      title: `Deactivate ${item.name}?`,
+      message: `Salons will no longer be able to pick this ${noun} when they add a service. You can activate it again at any time.`,
+      details: ['Services that already use it keep working.'],
+      confirmLabel: `Deactivate ${noun}`,
+      tone: 'danger',
+    });
+
+  return {
+    confirmDeactivate,
+    handleToggle: async (item) => {
+      if (item.is_active && !(await confirmDeactivate(item))) return;
+      try {
+        await setActive(item, !item.is_active).unwrap();
+        toast.success(`${item.name} ${item.is_active ? 'deactivated' : 'activated'}`);
+      } catch (error) {
+        toast.error(getApiErrorMessage(error, `Failed to update the ${noun}`));
+      }
+    },
+    handleDelete: async (item) => {
+      const confirmed = await confirm({
+        title: `Delete ${item.name}?`,
+        message: `This permanently deletes the ${noun} ${item.name}. It cannot be undone.`,
+        details: [...deleteDetails(item), `It is refused while any salon service uses this ${noun}.`],
+        confirmLabel: `Delete ${noun}`,
+        tone: 'danger',
+      });
+      if (!confirmed) return;
+      try {
+        await remove(item.id).unwrap();
+        toast.success(`${item.name} deleted`);
+      } catch (error) {
+        toast.error(getApiErrorMessage(error, `Failed to delete the ${noun}`), { autoClose: 8000 });
+      }
+    },
+  };
+};
+
+const ItemMenu = ({ item, onToggle, onDelete, isBusy }) => (
+  <Dropdown trigger={<DropdownTrigger label={`Actions for ${item.name}`} />}>
+    <DropdownItem
+      label={item.is_active ? 'Deactivate' : 'Activate'}
+      onClick={() => onToggle(item)}
+      disabled={isBusy}
+    />
+    <DropdownDivider />
+    <DropdownItem label="Delete" variant="error" onClick={() => onDelete(item)} disabled={isBusy} />
+  </Dropdown>
+);
+
 const SubcategoryPanel = ({ category, onClose }) => {
-  const { data: subcategoriesData, isLoading } = useGetSubcategoriesByCategoryQuery({
-    categoryId: category.id,
-  });
+  const { data, tableProps } = listState(useGetSubcategoriesByCategoryQuery({ categoryId: category.id }));
   const [createSubcategory] = useCreateSubcategoryMutation();
   const [updateSubcategory] = useUpdateSubcategoryMutation();
-  const [toggleStatus] = useToggleSubcategoryStatusMutation();
-  const [deleteSubcategory] = useDeleteSubcategoryMutation();
-  const [uploadIcon] = useUploadServiceCategoryIconMutation();
+  const [toggleStatus, { isLoading: isToggling }] = useToggleSubcategoryStatusMutation();
+  const [deleteSubcategory, { isLoading: isDeleting }] = useDeleteSubcategoryMutation();
+  const [dialog, setDialog] = useState(null); // { item } while the form is open
 
-  const subcategories = subcategoriesData?.data || [];
+  const subcategories = data?.data || [];
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [selectedSubcategory, setSelectedSubcategory] = useState(null);
-  const [subForm, setSubForm] = useState({
-    name: '',
-    description: '',
-    icon_url: '',
-    display_order: 0,
-    is_active: true,
+  const { confirmDeactivate, handleToggle, handleDelete } = useItemActions({
+    noun: 'subcategory',
+    setActive: (item, is_active) => toggleStatus({ subcategoryId: item.id, is_active }),
+    remove: deleteSubcategory,
+    deleteDetails: (item) =>
+      item.sub_subcategory_count > 0
+        ? [`Its ${plural(item.sub_subcategory_count, 'sub-type is', 'sub-types are')} deleted too.`]
+        : [],
   });
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = useRef(null);
 
-  const resetSubForm = () => {
-    setSubForm({ name: '', description: '', icon_url: '', display_order: 0, is_active: true });
-    setImageFile(null);
-    setImagePreview('');
-  };
-
-  const handleImageSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) {
-        toast.error('Please select an image file');
-        return;
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error('Image size should be less than 5MB');
-        return;
-      }
-      setImageFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
-      };
-      reader.readAsDataURL(file);
+  const handleSave = async (form) => {
+    const { item } = dialog;
+    if (!item) {
+      await createSubcategory({ categoryId: category.id, data: form }).unwrap();
+      toast.success('Subcategory created');
+      return true;
     }
+    if (item.is_active && !form.is_active && !(await confirmDeactivate(item))) return false;
+    await updateSubcategory({ subcategoryId: item.id, data: form }).unwrap();
+    toast.success('Subcategory updated');
+    return true;
   };
 
-  const uploadImageIfNeeded = async () => {
-    if (!imageFile) return subForm.icon_url;
-
-    setIsUploading(true);
-    try {
-      const result = await uploadIcon(imageFile).unwrap();
-      return result.url;
-    } catch (error) {
-      toast.error('Failed to upload image');
-      throw error;
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleCreateSubcategory = async () => {
-    try {
-      const iconUrl = await uploadImageIfNeeded();
-      await createSubcategory({
-        categoryId: category.id,
-        data: { ...subForm, icon_url: iconUrl || null },
-      }).unwrap();
-      toast.success('Subcategory created successfully');
-      setIsCreateOpen(false);
-      resetSubForm();
-    } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to create subcategory');
-    }
-  };
-
-  const handleEditSubcategory = (sub) => {
-    setSelectedSubcategory(sub);
-    setSubForm({
-      name: sub.name,
-      description: sub.description || '',
-      icon_url: sub.icon_url || '',
-      display_order: sub.display_order || 0,
-      is_active: sub.is_active,
-    });
-    setImagePreview(sub.icon_url || '');
-    setIsEditOpen(true);
-  };
-
-  const handleUpdateSubcategory = async () => {
-    try {
-      const iconUrl = await uploadImageIfNeeded();
-      await updateSubcategory({
-        subcategoryId: selectedSubcategory.id,
-        data: { ...subForm, icon_url: iconUrl || subForm.icon_url || null },
-      }).unwrap();
-      toast.success('Subcategory updated successfully');
-      setIsEditOpen(false);
-      resetSubForm();
-    } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to update subcategory');
-    }
-  };
-
-  const handleToggleSubcategoryStatus = async (subcategoryId, currentStatus) => {
-    try {
-      await toggleStatus({
-        subcategoryId,
-        is_active: !currentStatus,
-      }).unwrap();
-      toast.success(`Subcategory ${!currentStatus ? 'activated' : 'deactivated'} successfully`);
-    } catch {
-      toast.error('Failed to toggle status');
-    }
-  };
-
-  const handleDeleteSubcategory = async (subcategoryId) => {
-    if (window.confirm('Are you sure you want to delete this subcategory?')) {
-      try {
-        await deleteSubcategory(subcategoryId).unwrap();
-        toast.success('Subcategory deleted successfully');
-      } catch (error) {
-        toast.error(error?.data?.detail || 'Failed to delete subcategory', { autoClose: 8000 });
-      }
-    }
-  };
-
-  const subColumns = [
-    {
-      header: 'Icon',
-      mobile: 'thumb',
-      cell: (row) => (
-        <div className="flex items-center justify-center w-10 h-10">
-          {row.icon_url ? (
-            <img
-              src={row.icon_url}
-              alt={row.name}
-              className="w-8 h-8 object-cover rounded"
-            />
-          ) : (
-            <div className="w-8 h-8 bg-gray-200 rounded flex items-center justify-center text-gray-400">
-              <span className="text-[10px]">No Icon</span>
-            </div>
-          )}
-        </div>
-      ),
-    },
+  const columns = [
+    { header: 'Icon', mobile: 'thumb', cell: (row) => <CategoryIcon item={row} /> },
     {
       header: 'Subcategory Name',
       mobile: 'title',
+      wrap: true,
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.name}</div>
@@ -198,494 +153,149 @@ const SubcategoryPanel = ({ category, onClose }) => {
       header: 'Sub-types',
       cell: (row) =>
         row.sub_subcategory_count > 0 ? (
-          <Badge variant="info">
-            {row.sub_subcategory_count} sub-type{row.sub_subcategory_count !== 1 ? 's' : ''}
-          </Badge>
+          <Badge variant="info">{plural(row.sub_subcategory_count, 'sub-type', 'sub-types')}</Badge>
         ) : (
-          <span className="text-sm text-gray-400">—</span>
+          <span className="text-gray-500">None</span>
         ),
     },
-    {
-      header: 'Order',
-      mobile: 'hidden',
-      cell: (row) => <Badge variant="info">{row.display_order}</Badge>,
-    },
-    {
-      header: 'Status',
-      cell: (row) => (
-        <Badge variant={row.is_active ? 'success' : 'warning'}>
-          {row.is_active ? 'Active' : 'Inactive'}
-        </Badge>
-      ),
-    },
+    { header: 'Order', mobile: 'hidden', cell: (row) => row.display_order },
+    { header: 'Status', cell: (row) => <StatusBadge status={row.is_active ? 'active' : 'inactive'} /> },
     {
       header: 'Actions',
-      mobile: 'corner',
+      mobile: 'actions',
       cell: (row) => (
-        <Dropdown trigger={<DropdownTrigger />}>
-          <DropdownItem label="Edit" onClick={() => handleEditSubcategory(row)} />
-          <DropdownItem
-            label={row.is_active ? 'Deactivate' : 'Activate'}
-            variant={row.is_active ? 'warning' : 'success'}
-            onClick={() => handleToggleSubcategoryStatus(row.id, row.is_active)}
-          />
-          <DropdownDivider />
-          <DropdownItem
-            label="Delete"
-            variant="error"
-            onClick={() => handleDeleteSubcategory(row.id)}
-          />
-        </Dropdown>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setDialog({ item: row })}>
+            Edit
+          </Button>
+          <ItemMenu item={row} onToggle={handleToggle} onDelete={handleDelete} isBusy={isToggling || isDeleting} />
+        </div>
       ),
     },
   ];
 
   return (
-    <div>
-      <div className="flex flex-wrap justify-between items-center gap-2 mb-3 px-3 pt-3 lg:mb-4 lg:px-6 lg:pt-4">
+    <div className="p-3 lg:px-6 lg:py-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 wrap-anywhere">
-          <h3 className="text-base lg:text-lg font-semibold text-gray-800">
+          <h3 className="text-base font-semibold text-gray-800">
             Subcategories under &quot;{category.name}&quot;
           </h3>
-          <p className="text-sm text-gray-500">
-            {subcategories.length} subcategorie{subcategories.length !== 1 ? 's' : ''}
-          </p>
+          {data && (
+            <p className="text-sm text-gray-500">{plural(subcategories.length, 'subcategory', 'subcategories')}</p>
+          )}
         </div>
         <div className="flex gap-2">
-          <Button variant="primary" size="sm" onClick={() => setIsCreateOpen(true)}>
-            + Add Subcategory
-          </Button>
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Close
-          </Button>
+          <Button size="sm" onClick={() => setDialog({ item: null })}>+ Add Subcategory</Button>
+          <Button size="sm" variant="outline" onClick={onClose}>Close</Button>
         </div>
       </div>
 
-      {subcategories.length > 0 ? (
-        <div className="mx-3 pb-3 lg:bg-white lg:rounded-lg lg:mx-6 lg:mb-4 lg:pb-0 lg:border lg:border-gray-200 lg:overflow-hidden">
-          <Table columns={subColumns} data={subcategories} isLoading={isLoading} />
-        </div>
-      ) : (
-        <div className="mx-3 mb-3 lg:mx-6 lg:mb-4 bg-white rounded-lg border border-gray-200 p-4 lg:p-6 text-center text-gray-500">
-          {isLoading ? 'Loading subcategories...' : 'No subcategories yet. Click "+ Add Subcategory" to create one.'}
-        </div>
+      <Table
+        {...tableProps}
+        columns={columns}
+        data={subcategories}
+        emptyText={'No subcategories yet. Use "+ Add Subcategory" to create one.'}
+      />
+
+      {dialog && (
+        <CategoryDialog
+          title={dialog.item ? `Edit ${dialog.item.name}` : `New subcategory under "${category.name}"`}
+          item={dialog.item}
+          noun="subcategory"
+          namePlaceholder="e.g., Haircut, Hair Color, Hair Treatment"
+          onSave={handleSave}
+          onClose={() => setDialog(null)}
+        />
       )}
-
-      {/* Create Subcategory Modal */}
-      <Modal
-        isOpen={isCreateOpen}
-        onClose={() => { setIsCreateOpen(false); resetSubForm(); }}
-        title={`Create Subcategory under "${category.name}"`}
-        footer={
-          <div className="form-actions">
-            <Button variant="outline" onClick={() => { setIsCreateOpen(false); resetSubForm(); }}>Cancel</Button>
-            <Button variant="primary" onClick={handleCreateSubcategory} disabled={isUploading || !subForm.name}>
-              {isUploading ? 'Uploading...' : 'Create Subcategory'}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <Input
-            label="Subcategory Name"
-            value={subForm.name}
-            onChange={(e) => setSubForm({ ...subForm, name: e.target.value })}
-            placeholder="e.g., Haircut, Hair Color, Hair Treatment"
-            required
-          />
-          <Textarea
-            label="Description"
-            value={subForm.description}
-            onChange={(e) => setSubForm({ ...subForm, description: e.target.value })}
-            placeholder="Brief description..."
-            rows={2}
-          />
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Subcategory Icon
-            </label>
-            <div className="flex items-start gap-4">
-              <div className="flex-1">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageSelect}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full"
-                >
-                  {imageFile ? 'Change Image' : 'Select Image'}
-                </Button>
-                <p className="mt-1 text-xs text-gray-500">
-                  PNG, JPG, WebP or SVG (max 5MB)
-                </p>
-              </div>
-              {imagePreview && (
-                <div className="w-16 h-16 border rounded-lg overflow-hidden flex-shrink-0">
-                  <img
-                    src={imagePreview}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-          <Input
-            label="Display Order"
-            type="number"
-            value={subForm.display_order}
-            onChange={(e) => setSubForm({ ...subForm, display_order: parseInt(e.target.value) || 0 })}
-            helpText="Lower numbers appear first"
-          />
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="sub_is_active_create"
-              checked={subForm.is_active}
-              onChange={(e) => setSubForm({ ...subForm, is_active: e.target.checked })}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-            />
-            <label htmlFor="sub_is_active_create" className="text-sm font-medium text-gray-700">
-              Active (visible to salons)
-            </label>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Edit Subcategory Modal */}
-      <Modal
-        isOpen={isEditOpen}
-        onClose={() => { setIsEditOpen(false); resetSubForm(); }}
-        title="Edit Subcategory"
-        footer={
-          <div className="form-actions">
-            <Button variant="outline" onClick={() => { setIsEditOpen(false); resetSubForm(); }}>Cancel</Button>
-            <Button variant="primary" onClick={handleUpdateSubcategory} disabled={isUploading || !subForm.name}>
-              {isUploading ? 'Uploading...' : 'Save Changes'}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <Input
-            label="Subcategory Name"
-            value={subForm.name}
-            onChange={(e) => setSubForm({ ...subForm, name: e.target.value })}
-            required
-          />
-          <Textarea
-            label="Description"
-            value={subForm.description}
-            onChange={(e) => setSubForm({ ...subForm, description: e.target.value })}
-            rows={2}
-          />
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Subcategory Icon
-            </label>
-            <div className="flex items-start gap-4">
-              <div className="flex-1">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageSelect}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full"
-                >
-                  {imageFile ? 'Change Image' : 'Update Image'}
-                </Button>
-                <p className="mt-1 text-xs text-gray-500">
-                  PNG, JPG, WebP or SVG (max 5MB)
-                </p>
-              </div>
-              {imagePreview && (
-                <div className="w-16 h-16 border rounded-lg overflow-hidden flex-shrink-0">
-                  <img
-                    src={imagePreview}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-          <Input
-            label="Display Order"
-            type="number"
-            value={subForm.display_order}
-            onChange={(e) => setSubForm({ ...subForm, display_order: parseInt(e.target.value) || 0 })}
-            helpText="Lower numbers appear first"
-          />
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="sub_is_active_edit"
-              checked={subForm.is_active}
-              onChange={(e) => setSubForm({ ...subForm, is_active: e.target.checked })}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-            />
-            <label htmlFor="sub_is_active_edit" className="text-sm font-medium text-gray-700">
-              Active (visible to salons)
-            </label>
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 };
 
-
-// =====================================================
-// MAIN SERVICES PAGE
-// =====================================================
 export const Services = () => {
-  const { currentPage, onPageChange, offset, pageSize } = usePagination([]);
-  const { data: categoriesData, isLoading } = useGetAllServiceCategoriesQuery({
-    limit: pageSize,
-    offset,
-  });
+  const { currentPage, onPageChange, offset, pageSize } = usePagination();
+  const { data: categoriesData, tableProps } = listState(
+    useGetAllServiceCategoriesQuery({ limit: pageSize, offset })
+  );
   const { data: allSubcategoriesData } = useGetAllSubcategoriesQuery({});
   const [createCategory] = useCreateServiceCategoryMutation();
   const [updateCategory] = useUpdateServiceCategoryMutation();
-  const [toggleStatus] = useToggleServiceCategoryStatusMutation();
-  const [deleteCategory] = useDeleteServiceCategoryMutation();
-  const [uploadIcon] = useUploadServiceCategoryIconMutation();
+  const [toggleStatus, { isLoading: isToggling }] = useToggleServiceCategoryStatusMutation();
+  const [deleteCategory, { isLoading: isDeleting }] = useDeleteServiceCategoryMutation();
 
   const categories = categoriesData?.data || [];
-  const tablePagination = buildEstimatedPagination(currentPage, categories, pageSize);
+  const [dialog, setDialog] = useState(null); // { item } while the form is open
+  const [expandedId, setExpandedId] = useState(null);
 
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [expandedCategoryId, setExpandedCategoryId] = useState(null);
-  const [form, setForm] = useState({
-    name: '',
-    description: '',
-    icon_url: '',
-    display_order: 0,
-    is_active: true,
+  const subcategoryCount = (category) =>
+    allSubcategoriesData?.data?.filter((sub) => sub.parent_category_id === category.id).length || 0;
+
+  const { confirmDeactivate, handleToggle, handleDelete } = useItemActions({
+    noun: 'category',
+    setActive: (item, is_active) => toggleStatus({ categoryId: item.id, is_active }),
+    remove: deleteCategory,
+    deleteDetails: (item) => {
+      const count = subcategoryCount(item);
+      return count > 0 ? [`Its ${plural(count, 'subcategory is', 'subcategories are')} deleted too.`] : [];
+    },
   });
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = useRef(null);
 
-  const resetForm = () => {
-    setForm({
-      name: '',
-      description: '',
-      icon_url: '',
-      display_order: 0,
-      is_active: true,
-    });
-    setImageFile(null);
-    setImagePreview('');
-  };
-
-  const handleImageSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      // Validate file type
-      if (!file.type.startsWith('image/')) {
-        toast.error('Please select an image file');
-        return;
-      }
-      // Validate file size (max 5MB)
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error('Image size should be less than 5MB');
-        return;
-      }
-      setImageFile(file);
-      // Create preview
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
-      };
-      reader.readAsDataURL(file);
+  const handleSave = async (form) => {
+    const { item } = dialog;
+    if (!item) {
+      await createCategory(form).unwrap();
+      toast.success('Category created');
+      return true;
     }
+    if (item.is_active && !form.is_active && !(await confirmDeactivate(item))) return false;
+    await updateCategory({ categoryId: item.id, data: form }).unwrap();
+    toast.success('Category updated');
+    return true;
   };
 
-  const uploadImageIfNeeded = async () => {
-    if (!imageFile) return form.icon_url;
-
-    setIsUploading(true);
-    try {
-      const result = await uploadIcon(imageFile).unwrap();
-      return result.url;
-    } catch (error) {
-      toast.error('Failed to upload image');
-      throw error;
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const handleCreate = async () => {
-    try {
-      // Upload image first if selected
-      const iconUrl = await uploadImageIfNeeded();
-
-      await createCategory({
-        ...form,
-        icon_url: iconUrl || null,
-      }).unwrap();
-
-      toast.success('Service category created successfully');
-      setIsCreateModalOpen(false);
-      resetForm();
-    } catch (error) {
-      toast.error('Failed to create service category');
-      console.error(error);
-    }
-  };
-
-  const handleEdit = (category) => {
-    setSelectedCategory(category);
-    setForm({
-      name: category.name,
-      description: category.description || '',
-      icon_url: category.icon_url || '',
-      display_order: category.display_order || 0,
-      is_active: category.is_active,
-    });
-    setImagePreview(category.icon_url || '');
-    setIsEditModalOpen(true);
-  };
-
-  const handleUpdate = async () => {
-    try {
-      // Upload new image if selected
-      const iconUrl = await uploadImageIfNeeded();
-
-      await updateCategory({
-        categoryId: selectedCategory.id,
-        data: {
-          ...form,
-          icon_url: iconUrl || form.icon_url || null,
-        },
-      }).unwrap();
-
-      toast.success('Service category updated successfully');
-      setIsEditModalOpen(false);
-      resetForm();
-    } catch (error) {
-      toast.error('Failed to update service category');
-      console.error(error);
-    }
-  };
-
-  const handleToggleStatus = async (categoryId, currentStatus) => {
-    try {
-      await toggleStatus({
-        categoryId,
-        is_active: !currentStatus,
-      }).unwrap();
-      toast.success(`Service category ${!currentStatus ? 'activated' : 'deactivated'} successfully`);
-    } catch (error) {
-      toast.error('Failed to toggle status');
-      console.error(error);
-    }
-  };
-
-  const handleDelete = async (categoryId) => {
-    if (window.confirm('Are you sure you want to delete this service category? This action cannot be undone.')) {
-      try {
-        await deleteCategory(categoryId).unwrap();
-        toast.success('Service category deleted successfully');
-      } catch (error) {
-        // Extract the detailed error message from the backend
-        const errorMessage = 
-          error?.data?.detail ||           // FastAPI error format
-          error?.data?.message ||          // Alternative format
-          error?.message ||                // Generic error message
-          'Failed to delete service category';
-          
-        toast.error(errorMessage, { 
-          autoClose: 8000, // Longer duration for detailed messages
-        });
-      }
-    }
-  };
-
-  const toggleSubcategories = (categoryId) => {
-    setExpandedCategoryId(expandedCategoryId === categoryId ? null : categoryId);
-  };
-
-  const renderCategoryIcon = (row) => (
-    <div className="flex items-center justify-center w-12 h-12">
-      {row.icon_url ? (
-        <img src={row.icon_url} alt={row.name} className="w-10 h-10 object-cover rounded" />
-      ) : (
-        <div className="w-10 h-10 bg-gray-200 rounded flex items-center justify-center text-gray-400">
-          <span className="text-xs">No Icon</span>
-        </div>
-      )}
-    </div>
-  );
-
-  const renderCategoryName = (row) => {
-    const subCount =
-      allSubcategoriesData?.data?.filter((sub) => sub.parent_category_id === row.id)?.length || 0;
-    return (
-      <div>
-        <div className="font-medium text-gray-900 flex flex-wrap items-center gap-x-2">
-          {row.name}
-          {subCount > 0 && (
-            <Badge variant="info" className="text-xs">
-              {subCount} subcategorie{subCount !== 1 ? 's' : ''}
-            </Badge>
-          )}
-        </div>
-        {row.description && (
-          <div className="text-sm text-gray-500 mt-1 line-clamp-2">{row.description}</div>
-        )}
-      </div>
-    );
-  };
-
-  const renderCategoryActions = (row) => (
-    <div className="flex items-center justify-end gap-2">
-      <Button size="sm" variant="outline" onClick={() => toggleSubcategories(row.id)}>
-        {expandedCategoryId === row.id ? '▲ Hide Subcategories' : '▼ Subcategories'}
-      </Button>
-      <Dropdown trigger={<DropdownTrigger />}>
-        <DropdownItem label="Edit" onClick={() => handleEdit(row)} />
-        <DropdownItem
-          label={row.is_active ? 'Deactivate' : 'Activate'}
-          variant={row.is_active ? 'warning' : 'success'}
-          onClick={() => handleToggleStatus(row.id, row.is_active)}
-        />
-        <DropdownDivider />
-        <DropdownItem label="Delete" variant="error" onClick={() => handleDelete(row.id)} />
-      </Dropdown>
-    </div>
-  );
-
-  const categoryColumns = [
-    { header: 'Icon', mobile: 'thumb', cell: renderCategoryIcon },
-    { header: 'Category Name', mobile: 'title', wrap: true, cell: renderCategoryName },
-    { header: 'Display Order', cell: (row) => <Badge variant="info">{row.display_order}</Badge> },
+  const columns = [
+    { header: 'Icon', mobile: 'thumb', cell: (row) => <CategoryIcon item={row} /> },
     {
-      header: 'Status',
+      header: 'Category Name',
+      mobile: 'title',
+      wrap: true,
+      cell: (row) => {
+        const count = subcategoryCount(row);
+        return (
+          <div>
+            <div className="flex flex-wrap items-center gap-x-2 font-medium text-gray-900">
+              {row.name}
+              {count > 0 && <Badge variant="info" size="sm">{plural(count, 'subcategory', 'subcategories')}</Badge>}
+            </div>
+            {row.description && (
+              <div className="text-sm text-gray-500 mt-1 line-clamp-2">{row.description}</div>
+            )}
+          </div>
+        );
+      },
+    },
+    { header: 'Display Order', cell: (row) => row.display_order },
+    { header: 'Status', cell: (row) => <StatusBadge status={row.is_active ? 'active' : 'inactive'} /> },
+    {
+      header: 'Actions',
+      mobile: 'actions',
       cell: (row) => (
-        <Badge variant={row.is_active ? 'success' : 'warning'}>
-          {row.is_active ? 'Active' : 'Inactive'}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-expanded={expandedId === row.id}
+            onClick={() => setExpandedId(expandedId === row.id ? null : row.id)}
+          >
+            {expandedId === row.id ? '▲ Subcategories' : '▼ Subcategories'}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setDialog({ item: row })}>
+            Edit
+          </Button>
+          <ItemMenu item={row} onToggle={handleToggle} onDelete={handleDelete} isBusy={isToggling || isDeleting} />
+        </div>
       ),
     },
-    { header: 'Actions', mobile: 'actions', cell: renderCategoryActions },
   ];
 
   return (
@@ -693,231 +303,35 @@ export const Services = () => {
       <PageHeader
         title="Service Categories"
         subtitle="Manage service categories and their subcategories for all salons"
-        actions={
-          <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>
-            + Add Category
-          </Button>
-        }
+        actions={<Button onClick={() => setDialog({ item: null })}>+ Add Category</Button>}
       />
 
-      {/* Categories Table (expandable rows) */}
       <Card flush>
         <Table
-          columns={categoryColumns}
+          {...tableProps}
+          columns={columns}
           data={categories}
-          isLoading={isLoading}
-          emptyText="No categories found"
-          pagination={tablePagination}
+          emptyText={'No categories yet. Use "+ Add Category" to create the first one.'}
+          pagination={buildEstimatedPagination(currentPage, categories, pageSize)}
           onPageChange={onPageChange}
           renderExpanded={(category) =>
-            expandedCategoryId === category.id && (
-              <SubcategoryPanel category={category} onClose={() => setExpandedCategoryId(null)} />
+            expandedId === category.id && (
+              <SubcategoryPanel category={category} onClose={() => setExpandedId(null)} />
             )
           }
         />
       </Card>
 
-      {/* Create Modal */}
-      <Modal
-        isOpen={isCreateModalOpen}
-        onClose={() => {
-          setIsCreateModalOpen(false);
-          resetForm();
-        }}
-        title="Create New Service Category"
-        footer={
-          <div className="form-actions">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setIsCreateModalOpen(false);
-                resetForm();
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={handleCreate}
-              disabled={isUploading || !form.name}
-            >
-              {isUploading ? 'Uploading...' : 'Create Category'}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <Input
-            label="Category Name"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder="e.g., Hair, Skin, Nails, Bridal"
-            required
-          />
-          
-          <Textarea
-            label="Description"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            placeholder="Brief description of this category..."
-            rows={3}
-          />
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Category Icon
-            </label>
-            <div className="flex items-start gap-4">
-              <div className="flex-1">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageSelect}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full"
-                >
-                  {imageFile ? 'Change Image' : 'Select Image'}
-                </Button>
-                <p className="mt-1 text-xs text-gray-500">
-                  PNG, JPG, WebP or SVG (max 5MB)
-                </p>
-              </div>
-              {imagePreview && (
-                <div className="w-20 h-20 border rounded-lg overflow-hidden flex-shrink-0">
-                  <img
-                    src={imagePreview}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="is_active_create"
-              checked={form.is_active}
-              onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-            />
-            <label htmlFor="is_active_create" className="text-sm font-medium text-gray-700">
-              Active (visible to salons)
-            </label>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Edit Modal */}
-      <Modal
-        isOpen={isEditModalOpen}
-        onClose={() => {
-          setIsEditModalOpen(false);
-          resetForm();
-        }}
-        title="Edit Service Category"
-        footer={
-          <div className="form-actions">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setIsEditModalOpen(false);
-                resetForm();
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={handleUpdate}
-              disabled={isUploading || !form.name}
-            >
-              {isUploading ? 'Uploading...' : 'Save Changes'}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <Input
-            label="Category Name"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            required
-          />
-          
-          <Textarea
-            label="Description"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            rows={3}
-          />
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Category Icon
-            </label>
-            <div className="flex items-start gap-4">
-              <div className="flex-1">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageSelect}
-                  className="hidden"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full"
-                >
-                  {imageFile ? 'Change Image' : 'Update Image'}
-                </Button>
-                <p className="mt-1 text-xs text-gray-500">
-                  PNG, JPG, WebP or SVG (max 5MB)
-                </p>
-              </div>
-              {imagePreview && (
-                <div className="w-20 h-20 border rounded-lg overflow-hidden flex-shrink-0">
-                  <img
-                    src={imagePreview}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <Input
-            label="Display Order"
-            type="number"
-            value={form.display_order}
-            onChange={(e) => setForm({ ...form, display_order: parseInt(e.target.value) || 0 })}
-            helpText="Lower numbers appear first"
-          />
-
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="is_active_edit"
-              checked={form.is_active}
-              onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-            />
-            <label htmlFor="is_active_edit" className="text-sm font-medium text-gray-700">
-              Active (visible to salons)
-            </label>
-          </div>
-        </div>
-      </Modal>
+      {dialog && (
+        <CategoryDialog
+          title={dialog.item ? `Edit ${dialog.item.name}` : 'New service category'}
+          item={dialog.item}
+          noun="category"
+          namePlaceholder="e.g., Hair, Skin, Nails, Bridal"
+          onSave={handleSave}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 };

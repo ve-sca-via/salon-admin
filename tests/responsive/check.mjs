@@ -37,7 +37,11 @@ const click = (role, name, nth = 0) => (page) => page.getByRole(role, { name }).
 const button = (name, nth) => click('button', name, nth);
 const menu = (label) => async (page) => {
   await page.getByTitle('More actions').first().click();
-  if (label) await page.getByRole('button', { name: label }).first().click();
+  if (label) await page.getByRole('menuitem', { name: label }).first().click();
+};
+/** Run several steps in a row, e.g. open a dialog and then its confirmation. */
+const steps = (...actions) => async (page) => {
+  for (const action of actions) await action(page);
 };
 
 /**
@@ -50,9 +54,11 @@ const SCREENS = [
     drawer: button('Open menu'), account: button(/Priyanka/) } },
   { name: 'pending-salons', path: '/pending-salons', content: 'tbody tr', open: {
     review: button('Review'),
-    reject: async (page) => { await button('Review')(page); await button('Reject')(page); } } },
-  { name: 'salons', path: '/salons', content: 'tbody tr', open: { menu: menu(), details: menu('View Details') } },
-  { name: 'users', path: '/users', content: 'tbody tr', open: { edit: button('Edit'), create: button(/^Create/) } },
+    reject: steps(button('Review'), button('Reject')) } },
+  { name: 'salons', path: '/salons', content: 'tbody tr', open: {
+    menu: menu(), details: menu('View Details'), confirm: menu(/Deactivate/) } },
+  { name: 'users', path: '/users', content: 'tbody tr', open: {
+    edit: button('Edit'), create: button(/^Create/), menu: menu(), delete: menu('Delete') } },
   { name: 'rm-management', path: '/rm-management', content: 'tbody tr', open: {
     view: button('View'), edit: button('Edit'), move: button('Move salons') } },
   { name: 'appointments', path: '/appointments', content: 'tbody tr', open: { view: button('View') } },
@@ -61,24 +67,28 @@ const SCREENS = [
   { name: 'partner-requests', path: '/partner-requests', content: 'tbody tr', open: {
     view: button('View'), update: button('Update') } },
   { name: 'services', path: '/services', content: 'tbody tr', open: {
-    subcategories: button(/Subcategories/), create: button(/Add Category/), menu: menu() } },
+    subcategories: button(/Subcategories/), create: button(/Add Category/), menu: menu(), confirm: menu('Delete') } },
   { name: 'products', path: '/products', content: 'tbody tr', open: {
-    create: button(/Add Product/), edit: async (page) => { await page.getByTitle('More actions').nth(1).click(); await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); },
+    create: button(/Add Product/), edit: menu('Edit'),
     stock: menu('Stock & history') } },
   { name: 'product-orders', path: '/product-orders', content: 'tbody tr', open: {
-    view: button('View & Update'), shipped: button('View & Update', 1), refund: button('View & Update', 3) } },
-  { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: button('Edit') } },
-  { name: 'banners', path: '/banners', content: 'main li', open: { create: button(/Add Banner/) } },
+    view: button('View & Update'), shipped: button('View & Update', 1), refund: button('View & Update', 3),
+    cancel: steps(
+      button('View & Update'),
+      (page) => page.getByLabel('Update Order Status').selectOption('cancelled'),
+      button('Update Status'),
+    ) } },
+  { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: button('Edit'), confirm: button('Deactivate') } },
+  { name: 'banners', path: '/banners', content: 'main li', open: { create: button(/Add Banner/), delete: menu('Delete') } },
   { name: 'notifications', path: '/notifications', content: '[data-testid=campaign-row]', open: {
     create: button(/New notification/), test: button('Test'), schedule: button('Schedule') } },
   { name: 'blog', path: '/blog', content: 'tbody tr' },
   { name: 'blog-new', path: '/blog/new', content: 'main input' },
   { name: 'blog-editor', path: '/blog/post-1/edit', open: { preview: click('tab', 'Preview'), seo: click('tab', /SEO/) } },
   { name: 'system-config', path: '/system-config', content: 'main h3', open: {
-    menu: async (page) => page.getByTitle('More options').first().click(),
-    edit: async (page) => { await page.getByTitle('More options').first().click(); await page.getByRole('button', { name: 'Edit Configuration' }).click(); },
-    create: button(/Add New Config/) } },
-  { name: 'feature-flags', path: '/feature-flags', content: 'main h3' },
+    menu: menu(), edit: button('Edit'), create: button(/Add setting/), delete: menu('Delete'),
+    confirm: steps(button('Edit'), (page) => page.getByLabel('Value *').fill('12'), button('Save Changes')) } },
+  { name: 'feature-flags', path: '/feature-flags', content: 'main h3', open: { confirm: button('Disabled') } },
   { name: 'not-found', path: '/nope' },
 ].filter((s) => !only || only.includes(s.name));
 
@@ -145,8 +155,7 @@ const inspect = ({ desktop, content }) => {
   }
 
   // A dialog must fit the display, with its title and buttons reachable.
-  const dialog = document.querySelector('[role=dialog]');
-  if (dialog) {
+  for (const dialog of document.querySelectorAll('[role=dialog]')) {
     const r = dialog.getBoundingClientRect();
     if (r.top < -1 || r.bottom > vh + 1) problems.push(`dialog is taller than the display (${Math.round(r.top)}..${Math.round(r.bottom)} of ${vh})`);
   }
@@ -300,6 +309,39 @@ const checkDrawer = async () => {
   }
 };
 await checkDrawer();
+
+/** Focus around a row menu. jsdom has no real Tab order, so this needs a browser. */
+const checkMenuKeyboard = async () => {
+  const context = await newContext({ width: 1280, height: 800, desktop: true }, {});
+  const page = await context.newPage();
+  page.setDefaultTimeout(8_000);
+  const focusedName = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent);
+  try {
+    await page.goto(`${origin}/users`);
+    const trigger = page.getByTitle('More actions').first();
+    await trigger.waitFor();
+    const name = await trigger.getAttribute('aria-label');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menu').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menu').waitFor({ state: 'hidden' });
+    if ((await focusedName()) !== name) failures.push('menu: Escape does not return focus to the ⋮ button');
+    await page.keyboard.press('Enter');
+    await page.getByRole('menu').waitFor();
+    await page.keyboard.press('Tab');
+    await page.getByRole('menu').waitFor({ state: 'hidden' });
+    const next = await focusedName();
+    if (!next || next === name || (await page.evaluate(() => document.activeElement === document.body))) {
+      failures.push(`menu: Tab does not move on from the ⋮ button (focus on "${next}")`);
+    }
+  } catch (e) {
+    failures.push(`menu: ${e.message.split('\n')[0]}`);
+  } finally {
+    await context.close();
+  }
+};
+await checkMenuKeyboard();
 
 await browser.close();
 await server.close();

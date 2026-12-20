@@ -1,6 +1,9 @@
 import { Fragment, useRef } from 'react';
 import { SkeletonTable } from './Skeleton';
 import { Pagination } from './Pagination';
+import { Button } from './Button';
+import { ErrorState } from './ErrorState';
+import { getApiErrorMessage } from '../../utils/apiErrorMessage';
 
 /**
  * Where a column goes when a row becomes a card (below lg). Same markup as the
@@ -29,13 +32,22 @@ const MOBILE_CELL = {
 const MOBILE_LABEL =
   'max-lg:before:mb-0.5 max-lg:before:block max-lg:before:text-xs max-lg:before:font-normal max-lg:before:text-gray-500 max-lg:before:content-[attr(data-label)]';
 
+/**
+ * Rows of a list, with its loading, error and empty states. For a RTK Query
+ * list, get isLoading, isRefreshing, error and onRetry from utils/listState.js.
+ * Pass `onClearFilters` while a filter is on, so an empty result offers it.
+ */
 export const Table = ({
   columns,
   data,
   isLoading,
+  isRefreshing = false,
+  error,
+  onRetry,
   pagination,
   onPageChange,
   emptyText = 'No data available',
+  onClearFilters,
   renderExpanded,
 }) => {
   const topRef = useRef(null);
@@ -44,10 +56,21 @@ export const Table = ({
     return <SkeletonTable rows={5} columns={columns?.length || 4} />;
   }
 
-  if (!data || data.length === 0) {
+  const hasRows = data?.length > 0;
+
+  if (error && !hasRows) {
+    return <ErrorState detail={getApiErrorMessage(error)} onRetry={onRetry} />;
+  }
+
+  if (!hasRows) {
     return (
-      <div className="flex h-40 items-center justify-center text-center text-gray-500 lg:h-64">
-        {emptyText}
+      <div className="flex h-40 flex-col items-center justify-center gap-3 text-center text-gray-500 lg:h-64">
+        <p>{emptyText}</p>
+        {onClearFilters && (
+          <Button size="sm" variant="outline" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        )}
       </div>
     );
   }
@@ -64,7 +87,22 @@ export const Table = ({
   };
 
   return (
-    <div ref={topRef} className="scroll-mt-20 lg:overflow-x-auto" data-scroll-x>
+    <div
+      ref={topRef}
+      className={`scroll-mt-20 transition-opacity lg:overflow-x-auto ${isRefreshing ? 'opacity-60' : ''}`}
+      aria-busy={isRefreshing}
+      data-scroll-x
+    >
+      {error && (
+        <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <span>Couldn't refresh this list. You may be seeing older information.</span>
+          {onRetry && (
+            <Button size="sm" variant="outline" onClick={() => onRetry()}>
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
       <table className="min-w-full divide-y divide-gray-200 max-lg:block max-lg:divide-y-0">
         <thead className="bg-gray-50 max-lg:hidden">
           <tr>

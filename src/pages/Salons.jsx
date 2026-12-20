@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { usePagination } from '../hooks/usePagination';
 import { paginateClient, buildTablePagination } from '../utils/pagination';
 import { 
-  useGetAllSalonsQuery, 
+  useGetSalonDirectoryQuery, 
   useUpdateSalonMutation,
   useToggleSalonStatusMutation,
   useSendPaymentReminderMutation,
@@ -16,50 +16,41 @@ import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
 import { Dropdown, DropdownItem, DropdownDivider, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
-import axios from 'axios';
+import { AgreementButton } from '../components/salons/AgreementButton';
+import { useConfirm } from '../hooks/useConfirm';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { listState } from '../utils/listState';
 import { 
   CheckCircle, XCircle, AlertCircle, Star, 
   MapPin, Phone, Mail, User, Users, Eye, 
-  Power, Shield, TrendingUp, Calendar, Search, Filter, Send, FileText
+  Power, Shield, TrendingUp, Calendar, Search, Send
 } from 'lucide-react';
 import { displayEmail } from '../utils/displayEmail';
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
 const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3000';
 
-// Helper function to extract storage path from URL or return path as-is
-const extractStoragePath = (urlOrPath) => {
-  if (!urlOrPath) return null;
-  
-  // If it's already a path (doesn't start with http), return as-is
-  if (!urlOrPath.startsWith('http')) {
-    return urlOrPath;
-  }
-  
-  // Extract path from URL
-  try {
-    const url = new URL(urlOrPath);
-    const pathParts = url.pathname.split('/');
-    const bucketIndex = pathParts.findIndex(part => part === 'salon-agreement');
-    if (bucketIndex !== -1) {
-      return pathParts.slice(bucketIndex + 1).join('/');
-    }
-  } catch (e) {
-    console.error('Failed to parse URL:', e);
-  }
-  
-  return urlOrPath;
-};
+// Business buyers are never listed on the public site; everyone else is listed
+// only while active, verified and paid.
+const isBuyer = (salon) => salon.salon_type === 'regular_buyer';
 
-// Helper function to get signed URL for agreement document
-const getAgreementDocumentSignedUrl = async (pathOrUrl) => {
-  const path = extractStoragePath(pathOrUrl);
-  const token = localStorage.getItem('access_token');
-  const response = await axios.get(`${BACKEND_URL}/api/v1/upload/agreement-document/signed-url`, {
-    params: { path },
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  return response.data.signedUrl;
+const missingForListing = (salon) =>
+  [
+    !salon.is_active && 'activated',
+    !salon.is_verified && 'verified',
+    !salon.registration_fee_paid && 'paid for (registration fee)',
+  ].filter(Boolean);
+
+/** What a status change did, including what still keeps the salon hidden. */
+const statusMessage = (salon, changes) => {
+  const updated = { ...salon, ...changes };
+  const verb = 'is_active' in changes
+    ? (updated.is_active ? 'activated' : 'deactivated')
+    : (updated.is_verified ? 'verified' : 'unverified');
+  const done = `${salon.business_name} ${verb}`;
+  const missing = missingForListing(updated);
+  if (isBuyer(salon) || Object.values(changes)[0] === false) return done;
+  if (missing.length === 0) return `${done}. It is now on the public site.`;
+  return `${done}. It stays hidden from the public site until it is also ${missing.join(' and ')}.`;
 };
 
 const Salons = () => {
@@ -74,10 +65,11 @@ const Salons = () => {
   const [feeInput, setFeeInput] = useState('');
   const [savingFee, setSavingFee] = useState(false);
 
-  // RTK Query hooks - NOW FETCHING ALL SALONS
-  const { data: salonsData, isLoading } = useGetAllSalonsQuery({});
-  const [updateSalon] = useUpdateSalonMutation();
-  const [toggleStatus] = useToggleSalonStatusMutation();
+  const confirm = useConfirm();
+  const { data: salonsData, tableProps } = listState(useGetSalonDirectoryQuery());
+  const [updateSalon, { isLoading: isUpdatingSalon }] = useUpdateSalonMutation();
+  const [toggleStatus, { isLoading: isTogglingStatus }] = useToggleSalonStatusMutation();
+  const isChangingStatus = isUpdatingSalon || isTogglingStatus;
   const [sendPaymentReminder] = useSendPaymentReminderMutation();
   const [resendApprovalEmail] = useResendApprovalEmailMutation();
   
@@ -150,28 +142,41 @@ const Salons = () => {
     };
   }, [salonsData]);
 
-  // Quick actions
+  // Taking a salon off the public site is confirmed first; putting it back is not.
+  const confirmHiding = (salon, action) =>
+    confirm({
+      title: `${action} ${salon.business_name}?`,
+      message: isBuyer(salon)
+        ? `${salon.business_name} is a business buyer and is not listed on the public site. You can reverse this at any time.`
+        : `${salon.business_name} will be hidden from the public site and customers will not be able to book it. You can reverse this at any time.`,
+      confirmLabel: `${action} ${isBuyer(salon) ? 'buyer' : 'salon'}`,
+      tone: 'danger',
+    });
+
+  // Both resolve to true when the change was saved.
   const handleToggleVerification = async (salon) => {
+    if (salon.is_verified && !(await confirmHiding(salon, 'Unverify'))) return false;
+    const changes = { is_verified: !salon.is_verified };
     try {
-      await updateSalon({
-        salonId: salon.id,
-        data: { is_verified: !salon.is_verified }
-      }).unwrap();
-      toast.success(`Salon ${salon.is_verified ? 'unverified' : 'verified'} successfully`);
+      await updateSalon({ salonId: salon.id, data: changes }).unwrap();
+      toast.success(statusMessage(salon, changes));
+      return true;
     } catch (error) {
-      toast.error('Failed to update verification status');
+      toast.error(getApiErrorMessage(error, 'Failed to update verification status'));
+      return false;
     }
   };
 
   const handleToggleActive = async (salon) => {
+    if (salon.is_active && !(await confirmHiding(salon, 'Deactivate'))) return false;
+    const changes = { is_active: !salon.is_active };
     try {
-      await toggleStatus({
-        salonId: salon.id,
-        isActive: !salon.is_active
-      }).unwrap();
-      toast.success(`Salon ${salon.is_active ? 'deactivated' : 'activated'} successfully`);
+      await toggleStatus({ salonId: salon.id, isActive: changes.is_active }).unwrap();
+      toast.success(statusMessage(salon, changes));
+      return true;
     } catch (error) {
-      toast.error('Failed to toggle salon status');
+      toast.error(getApiErrorMessage(error, 'Failed to update salon status'));
+      return false;
     }
   };
 
@@ -181,7 +186,7 @@ const Salons = () => {
       await sendPaymentReminder(salon.id).unwrap();
       toast.success(`Payment reminder sent to ${salon.email}`);
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to send payment reminder');
+      toast.error(getApiErrorMessage(error, 'Failed to send payment reminder'));
     } finally {
       setSendingReminder(null);
     }
@@ -195,7 +200,7 @@ const Salons = () => {
     } catch (error) {
       // This call is synchronous on the backend, so the message carries the
       // actual SMTP failure instead of a generic "something went wrong".
-      toast.error(error?.data?.detail || 'Failed to send approval email');
+      toast.error(getApiErrorMessage(error, 'Failed to send approval email'));
     } finally {
       setResendingEmail(null);
     }
@@ -226,7 +231,7 @@ const Salons = () => {
           : `Custom registration fee set to ₹${value}`
       );
     } catch (error) {
-      toast.error(error?.data?.detail || 'Failed to update custom fee');
+      toast.error(getApiErrorMessage(error, 'Failed to update custom fee'));
     } finally {
       setSavingFee(false);
     }
@@ -365,7 +370,7 @@ const Salons = () => {
       mobile: 'corner',
       accessor: 'actions',
       cell: (salon) => (
-        <Dropdown trigger={<DropdownTrigger />}>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${salon.business_name}`} />}>
           <DropdownItem
             icon={Eye}
             label="View Details"
@@ -380,6 +385,7 @@ const Salons = () => {
             label={salon.is_verified ? 'Unverify Salon' : 'Verify Salon'}
             onClick={() => handleToggleVerification(salon)}
             variant={salon.is_verified ? 'warning' : 'success'}
+            disabled={isChangingStatus}
           />
           
           <DropdownItem
@@ -387,6 +393,7 @@ const Salons = () => {
             label={salon.is_active ? 'Deactivate Salon' : 'Activate Salon'}
             onClick={() => handleToggleActive(salon)}
             variant={salon.is_active ? 'error' : 'success'}
+            disabled={isChangingStatus}
           />
           
           {!salon.registration_fee_paid && (
@@ -417,6 +424,12 @@ const Salons = () => {
       )
     }
   ];
+
+  const isFiltered = Boolean(searchQuery) || activeTab !== 'all';
+  const clearFilters = () => {
+    setSearchQuery('');
+    setActiveTab('all');
+  };
 
   const tabs = [
     { id: 'all', label: 'All Salons', count: stats.total },
@@ -473,24 +486,15 @@ const Salons = () => {
 
       {/* Salons Table */}
       <Card flush className="lg:overflow-hidden">
-        {filteredSalons.length === 0 ? (
-          <div className="p-6 lg:p-12 text-center">
-            <Filter className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No salons found</h3>
-            <p className="text-gray-500">
-              {searchQuery 
-                ? 'Try adjusting your search query'
-                : 'No salons match the selected filter'}
-            </p>
-          </div>
-        ) : (
-          <Table
-            data={paginatedSalons}
-            columns={columns}
-            pagination={tablePagination}
-            onPageChange={onPageChange}
-          />
-        )}
+        <Table
+          {...tableProps}
+          data={paginatedSalons}
+          columns={columns}
+          pagination={tablePagination}
+          onPageChange={onPageChange}
+          emptyText={isFiltered ? 'No salons match your search' : 'No salons yet'}
+          onClearFilters={isFiltered ? clearFilters : undefined}
+        />
       </Card>
 
       {/* Detail Modal */}
@@ -499,6 +503,8 @@ const Salons = () => {
         onClose={() => setIsDetailModalOpen(false)}
         title="Salon Details"
         size="xl"
+        initialFocus="dialog"
+        isBusy={isChangingStatus}
       >
         {selectedSalon && (
           <div className="space-y-4 lg:space-y-6">
@@ -598,22 +604,7 @@ const Salons = () => {
                 {selectedSalon.agreement_document_url && (
                   <div>
                     <p className="text-sm text-gray-600 mb-2">Agreement Document</p>
-                    <button
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        try {
-                          const signedUrl = await getAgreementDocumentSignedUrl(selectedSalon.agreement_document_url);
-                          window.open(signedUrl, '_blank', 'noopener,noreferrer');
-                        } catch (error) {
-                          console.error('Failed to get signed URL:', error);
-                          toast.error('Failed to load agreement document');
-                        }
-                      }}
-                      className="inline-flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors cursor-pointer shadow-sm"
-                    >
-                      <FileText className="w-4 h-4" />
-                      View Agreement
-                    </button>
+                    <AgreementButton document={selectedSalon.agreement_document_url} />
                   </div>
                 )}
                 {/* Only show Visit Salon if all compliance requirements are met */}
@@ -851,10 +842,10 @@ const Salons = () => {
             <div className="flex gap-2 sm:gap-3 pt-4 border-t max-sm:*:px-2">
               <Button
                 variant={selectedSalon.is_verified ? 'outline' : 'primary'}
-                onClick={() => {
-                  handleToggleVerification(selectedSalon);
-                  setIsDetailModalOpen(false);
+                onClick={async () => {
+                  if (await handleToggleVerification(selectedSalon)) setIsDetailModalOpen(false);
                 }}
+                disabled={isChangingStatus}
                 className="flex-1"
               >
                 <Shield className="w-4 h-4 mr-2" />
@@ -863,10 +854,10 @@ const Salons = () => {
               
               <Button
                 variant={selectedSalon.is_active ? 'danger' : 'success'}
-                onClick={() => {
-                  handleToggleActive(selectedSalon);
-                  setIsDetailModalOpen(false);
+                onClick={async () => {
+                  if (await handleToggleActive(selectedSalon)) setIsDetailModalOpen(false);
                 }}
+                disabled={isChangingStatus}
                 className="flex-1"
               >
                 <Power className="w-4 h-4 mr-2" />

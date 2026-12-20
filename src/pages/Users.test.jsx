@@ -11,6 +11,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../test/mswServer';
+import { answerConfirm, confirmDialog, withConfirm } from '../test/confirm';
 import { userApi } from '../services/api/userApi';
 import { Users } from './Users';
 
@@ -52,7 +53,6 @@ beforeEach(() => {
       return HttpResponse.json({ success: true, data: users[idx], salons_hidden: hidesSalon ? 1 : 0 });
     })
   );
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
 function renderPage() {
@@ -62,10 +62,17 @@ function renderPage() {
   });
   return render(
     <Provider store={store}>
-      <Users />
+      {withConfirm(<Users />)}
     </Provider>
   );
 }
+
+const openMenu = async (user, name) =>
+  user.click(within(await rowOf(name)).getByRole('button', { name: `Actions for ${name}` }));
+const chooseAction = async (user, name, action) => {
+  await openMenu(user, name);
+  await user.click(await screen.findByRole('menuitem', { name: action }));
+};
 
 const rowOf = async (name) => (await screen.findByText(name)).closest('tr');
 
@@ -83,7 +90,8 @@ describe('Users (admin)', () => {
     const rm = await rowOf('Ravi RM');
     expect(within(rm).getByText('Active')).toBeInTheDocument();
 
-    await user.click(within(rm).getByRole('button', { name: 'Suspend' }));
+    await chooseAction(user, 'Ravi RM', 'Suspend');
+    await answerConfirm(user, /Suspend Ravi RM/, /suspend/i);
 
     await waitFor(() => expect(requestLog).toEqual([{ id: 'u2', body: { is_active: false } }]));
     expect(toast.success).toHaveBeenCalledWith('User suspended');
@@ -93,9 +101,10 @@ describe('Users (admin)', () => {
   it('warns that suspending a salon owner hides their salon, and says so after', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(within(await rowOf('Salon Owner')).getByRole('button', { name: 'Suspend' }));
+    await chooseAction(user, 'Salon Owner', 'Suspend');
+    const dialog = await answerConfirm(user, /Suspend Salon Owner/, /suspend/i);
 
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/salon will also be taken off/));
+    expect(dialog).toHaveTextContent(/salon will also be taken off/);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('User suspended and their salon hidden'));
   });
 
@@ -105,23 +114,53 @@ describe('Users (admin)', () => {
     const customer = await rowOf('Old Customer');
     expect(within(customer).getByText('Suspended')).toBeInTheDocument();
 
-    await user.click(within(customer).getByRole('button', { name: 'Reactivate' }));
+    await chooseAction(user, 'Old Customer', 'Reactivate');
+    await answerConfirm(user, /Reactivate Old Customer/, /reactivate/i);
 
     await waitFor(() => expect(requestLog).toEqual([{ id: 'u3', body: { is_active: true } }]));
     expect(toast.success).toHaveBeenCalledWith('User reactivated');
   });
 
   it('does nothing when the admin cancels the confirm', async () => {
-    window.confirm.mockReturnValue(false);
     const user = userEvent.setup();
     renderPage();
-    await user.click(within(await rowOf('Ravi RM')).getByRole('button', { name: 'Suspend' }));
+    await chooseAction(user, 'Ravi RM', 'Suspend');
+    await answerConfirm(user, /Suspend Ravi RM/, 'Cancel');
     expect(requestLog).toEqual([]);
   });
 
-  it('offers no suspend button on admin accounts', async () => {
+  it('deletes only after DELETE is typed, and shows a refusal from the server as it is', async () => {
+    const deleted = [];
+    server.use(
+      http.delete(`${USERS}/:id`, ({ params }) => {
+        deleted.push(params.id);
+        return HttpResponse.json({ detail: 'User has 3 bookings' }, { status: 400 });
+      })
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await chooseAction(user, 'Old Customer', 'Delete');
+    const { getByRole, getByLabelText } = await confirmDialog(/Delete Old Customer/);
+    expect(getByRole('button', { name: /^delete/i })).toBeDisabled();
+
+    await user.type(getByLabelText(/DELETE/), 'DELETE');
+    await user.click(getByRole('button', { name: /^delete/i }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('User has 3 bookings'));
+    expect(deleted).toEqual(['u3']);
+    expect(await rowOf('Old Customer')).toBeInTheDocument();
+  });
+
+  it('shows an error with a retry, not an empty list, when loading fails', async () => {
+    server.use(http.get(USERS, () => HttpResponse.json({ detail: 'boom' }, { status: 500 })));
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText(/no users/i)).toBeNull();
+  });
+
+  it('offers no actions menu on admin accounts', async () => {
     renderPage();
     const admin = await rowOf('Main Admin');
-    expect(within(admin).queryByRole('button', { name: /suspend|reactivate/i })).toBeNull();
+    expect(within(admin).queryByRole('button', { name: /actions for/i })).toBeNull();
   });
 });

@@ -4,13 +4,16 @@ import {
   useUpdatePartnerRequestMutation,
 } from '../services/api/partnerApi';
 import { Card, StatStrip } from '../components/common/Card';
-import { Modal } from '../components/common/Modal';
+import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Button } from '../components/common/Button';
 import { Search } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { Table } from '../components/common/Table';
 import { PageHeader } from '../components/common/PageHeader';
 import { usePagination } from '../hooks/usePagination';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { hasChanges } from '../utils/hasChanges';
+import { listState } from '../utils/listState';
 import { buildTablePagination } from '../utils/pagination';
 
 const STATUS_COLORS = {
@@ -55,22 +58,30 @@ export const PartnerRequests = () => {
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
 
-  const { currentData, isLoading, isFetching, refetch } = useGetPartnerRequestsQuery({
+  const query = useGetPartnerRequestsQuery({
     status: statusFilter || undefined,
     search: search || undefined,
     skip,
     limit: pageSize,
   });
+  const { data: listData, tableProps } = listState(query);
 
   const [updateRequest, { isLoading: isUpdating }] = useUpdatePartnerRequestMutation();
 
-  const requests = currentData?.requests || [];
+  const requests = listData?.requests || [];
   const tablePagination = buildTablePagination(
     currentPage,
-    currentData?.total ?? requests.length,
+    listData?.total ?? requests.length,
     pageSize
   );
-  const listLoading = isLoading || isFetching;
+  const hasFilters = Boolean(statusFilter || search);
+  const clearFilters = () => {
+    setStatusFilter('');
+    setSearchInput('');
+    setSearch('');
+  };
+  // A number that did not load is never shown as 0.
+  const tile = (value) => (listData ? value : '—');
 
   const handleViewDetails = (request) => {
     setSelectedRequest(request);
@@ -159,22 +170,22 @@ export const PartnerRequests = () => {
       </div>
 
       <StatStrip
-        isLoading={listLoading}
+        isLoading={tableProps.isLoading}
         items={[
-          { label: 'Total', value: currentData?.total ?? requests.length },
+          { label: 'Total', value: tile(listData?.total ?? requests.length) },
           {
             label: 'New',
-            value: requests.filter((item) => item.status === 'new').length,
+            value: tile(requests.filter((item) => item.status === 'new').length),
             className: 'text-yellow-600',
           },
           {
             label: 'Contacted',
-            value: requests.filter((item) => item.status === 'contacted').length,
+            value: tile(requests.filter((item) => item.status === 'contacted').length),
             className: 'text-blue-600',
           },
           {
             label: 'Qualified',
-            value: requests.filter((item) => item.status === 'approved').length,
+            value: tile(requests.filter((item) => item.status === 'approved').length),
             className: 'text-emerald-600',
           },
         ]}
@@ -184,8 +195,9 @@ export const PartnerRequests = () => {
         <Table
           columns={columns}
           data={requests}
-          isLoading={listLoading}
-          emptyText={search ? 'No requests match your search' : 'No partner requests found'}
+          {...tableProps}
+          emptyText={hasFilters ? 'No requests match your filters' : 'No partner requests yet'}
+          onClearFilters={hasFilters ? clearFilters : undefined}
           pagination={tablePagination}
           onPageChange={onPageChange}
         />
@@ -217,9 +229,8 @@ export const PartnerRequests = () => {
               toast.success('Partner request updated successfully');
               setShowUpdateModal(false);
               setSelectedRequest(null);
-              refetch();
-            } catch {
-              toast.error('Failed to update partner request');
+            } catch (error) {
+              toast.error(getApiErrorMessage(error, 'Failed to update partner request'));
             }
           }}
           isLoading={isUpdating}
@@ -283,10 +294,11 @@ const RequestDetailsModal = ({ request, onClose }) => {
 
 // Update Status Modal Component
 const UpdateStatusModal = ({ request, onClose, onUpdate, isLoading }) => {
-  const [formData, setFormData] = useState({
+  const [initial] = useState(() => ({
     status: request.status,
     admin_notes: request.admin_notes || '',
-  });
+  }));
+  const [formData, setFormData] = useState(initial);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -298,7 +310,7 @@ const UpdateStatusModal = ({ request, onClose, onUpdate, isLoading }) => {
   };
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Update Partner Request" size="md">
+    <Modal isOpen={true} onClose={onClose} title="Update Partner Request" size="md" isDirty={hasChanges(formData, initial)} isBusy={isLoading}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4 wrap-anywhere">
           <p className="text-sm text-blue-900 font-medium">{request.shop_name}</p>
@@ -340,9 +352,7 @@ const UpdateStatusModal = ({ request, onClose, onUpdate, isLoading }) => {
         </div>
 
         <div className="form-actions pt-4 border-t border-gray-200">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>
-            Cancel
-          </Button>
+          <ModalCloseButton type="button" />
           <Button type="submit" disabled={isLoading}>
             {isLoading ? 'Updating...' : 'Update'}
           </Button>
