@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
 
@@ -11,17 +11,24 @@ export const Dropdown = ({ trigger, children, align = 'right' }) => {
   const updatePosition = () => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const dropdownWidth = 200; // min-w-[200px]
+    const menuWidth = dropdownRef.current?.offsetWidth || 200; // min-w-[200px]
+    const menuHeight = dropdownRef.current?.offsetHeight || 0;
+    const margin = 8;
+
+    // Open upwards when there is no room below, and never past a side edge.
+    const fitsBelow = rect.bottom + 4 + menuHeight <= window.innerHeight - margin;
+    const top = fitsBelow ? rect.bottom + 4 : Math.max(margin, rect.top - 4 - menuHeight);
+    const wantedLeft = align === 'right' ? rect.right - menuWidth : rect.left;
+    const maxLeft = document.documentElement.clientWidth - menuWidth - margin;
 
     setPosition({
-      top: rect.bottom + window.scrollY + 4,
-      left: align === 'right'
-        ? rect.right + window.scrollX - dropdownWidth
-        : rect.left + window.scrollX,
+      top: top + window.scrollY,
+      left: Math.max(margin, Math.min(wantedLeft, maxLeft)) + window.scrollX,
     });
   };
 
-  useEffect(() => {
+  // Layout effect: the menu is measured and placed before it is painted.
+  useLayoutEffect(() => {
     const handleClickOutside = (event) => {
       if (
         dropdownRef.current && 
@@ -64,7 +71,7 @@ export const Dropdown = ({ trigger, children, align = 'right' }) => {
       {isOpen && createPortal(
         <div
           ref={dropdownRef}
-          className="absolute z-[9999] min-w-[200px] bg-white rounded-lg shadow-lg border border-gray-200 py-1"
+          className="absolute z-[9999] min-w-[200px] max-w-[calc(100vw-1rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1"
           style={{
             top: `${position.top}px`,
             left: `${position.left}px`,
@@ -103,7 +110,7 @@ export const DropdownItem = ({
       onClick={onClick}
       disabled={disabled}
       data-dropdown-item="true"
-      className={`w-full px-4 py-2 text-left text-sm flex items-center gap-3 transition-colors ${
+      className={`w-full px-4 py-2 max-lg:py-3 text-left text-sm flex items-center gap-3 transition-colors ${
         disabled 
           ? 'text-gray-400 cursor-not-allowed bg-gray-50' 
           : variantClasses[variant]
@@ -122,7 +129,8 @@ export const DropdownDivider = () => (
 // Default trigger button (three dots)
 export const DropdownTrigger = ({ className = '' }) => (
   <button
-    className={`p-2 rounded-lg hover:bg-gray-100 transition-colors ${className}`}
+    type="button"
+    className={`p-2 max-lg:p-2.5 rounded-lg hover:bg-gray-100 transition-colors ${className}`}
     title="More actions"
   >
     <MoreVertical className="w-5 h-5 text-gray-600" />

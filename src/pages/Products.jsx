@@ -18,6 +18,7 @@ import {
   useUploadProductImageMutation,
 } from '../services/api/productApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Textarea } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
@@ -332,8 +333,9 @@ const Products = () => {
   const columns = [
     {
       header: 'Image',
+      mobile: 'thumb',
       cell: (row) => (
-        <div className="flex items-center justify-center w-14 h-14">
+        <div className="flex items-center justify-center w-12 h-12 lg:w-14 lg:h-14">
           {row.image_urls?.[0] ? (
             <img src={row.image_urls[0]} alt={row.name} className="w-12 h-12 object-cover rounded-lg border" />
           ) : (
@@ -348,9 +350,10 @@ const Products = () => {
     },
     {
       header: 'Product',
+      mobile: 'title',
       cell: (row) => (
         <div className="min-w-0">
-          <div className="font-medium text-gray-900 truncate">{row.name}</div>
+          <div className="font-medium text-gray-900 lg:truncate">{row.name}</div>
           {row.brand && <div className="text-xs text-gray-500 mt-0.5">{row.brand}</div>}
           {row.sku && <div className="text-xs text-gray-400 mt-0.5">SKU: {row.sku}</div>}
         </div>
@@ -391,7 +394,7 @@ const Products = () => {
           type="button"
           onClick={() => setStockProductId(row.id)}
           title="Adjust stock / view history"
-          className={`font-medium underline decoration-dotted underline-offset-4 ${row.stock_quantity <= 0 ? 'text-red-600' : row.stock_quantity <= 5 ? 'text-amber-600' : 'text-gray-700'}`}
+          className={`max-lg:min-h-8 max-lg:min-w-8 max-lg:text-left font-medium underline decoration-dotted underline-offset-4 ${row.stock_quantity <= 0 ? 'text-red-600' : row.stock_quantity <= 5 ? 'text-amber-600' : 'text-gray-700'}`}
         >
           {row.stock_quantity}
         </button>
@@ -400,7 +403,7 @@ const Products = () => {
     {
       header: 'Status',
       cell: (row) => (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col items-start gap-1 max-lg:flex-row max-lg:flex-wrap">
           <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
           {row.is_featured && <Badge variant="info">Featured</Badge>}
         </div>
@@ -408,6 +411,7 @@ const Products = () => {
     },
     {
       header: 'Actions',
+      mobile: 'corner',
       cell: (row) => (
         <Dropdown trigger={<DropdownTrigger />}>
           <DropdownItem label="Edit" onClick={() => handleOpenEdit(row)} />
@@ -435,7 +439,7 @@ const Products = () => {
   // =====================================================
 
   const productFormJSX = (
-    <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+    <div className="space-y-4">
       {/* Name */}
       <Input
         label="Product Name *"
@@ -523,7 +527,7 @@ const Products = () => {
       </div>
 
       {/* SKU / Weight / Stock */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 items-end">
         <Input
           label="SKU"
           value={form.sku}
@@ -546,7 +550,7 @@ const Products = () => {
               <button
                 type="button"
                 onClick={() => setStockProductId(selectedProduct.id)}
-                className="text-xs font-medium text-orange-600 hover:text-orange-700 underline"
+                className="min-h-9 px-2 text-xs font-medium text-orange-600 hover:text-orange-700 underline"
               >
                 Adjust
               </button>
@@ -581,7 +585,7 @@ const Products = () => {
                 <button
                   type="button"
                   onClick={() => removeImageUrl(index)}
-                  className="absolute top-0 right-0 bg-red-500 text-white rounded-bl-md p-0.5 opacity-0 group-hover:opacity-100 transition-opacity text-xs leading-none"
+                  className="absolute top-0 right-0 bg-red-500 text-white rounded-bl-md p-0.5 max-lg:h-8 max-lg:w-8 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity text-xs leading-none"
                   title="Remove image"
                 >
                   ✕
@@ -608,7 +612,7 @@ const Products = () => {
                 <button
                   type="button"
                   onClick={() => removePendingFile(index)}
-                  className="absolute top-0 right-0 bg-red-500 text-white rounded-bl-md p-0.5 opacity-0 group-hover:opacity-100 transition-opacity text-xs leading-none z-10"
+                  className="absolute top-0 right-0 bg-red-500 text-white rounded-bl-md p-0.5 max-lg:h-8 max-lg:w-8 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity text-xs leading-none z-10"
                   title="Remove pending image"
                 >
                   ✕
@@ -631,7 +635,7 @@ const Products = () => {
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploading}
-          className="inline-flex items-center gap-2 px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-600 hover:border-orange-400 hover:text-orange-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="inline-flex min-h-11 items-center gap-2 px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-600 hover:border-orange-400 hover:text-orange-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isUploading ? (
             <>
@@ -662,7 +666,7 @@ const Products = () => {
       />
 
       {/* Toggles */}
-      <div className="flex gap-6 pt-1">
+      <div className="flex flex-wrap gap-x-6 gap-y-3 pt-1">
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -691,25 +695,22 @@ const Products = () => {
   // =====================================================
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Products</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Manage your product catalog ({products.length} product{products.length !== 1 ? 's' : ''})
-          </p>
-        </div>
-        <Button variant="primary" onClick={() => { resetForm(); setIsCreateModalOpen(true); }}>
-          + Add Product
-        </Button>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Products"
+        subtitle={`Manage your product catalog (${products.length} product${products.length !== 1 ? 's' : ''})`}
+        actions={
+          <Button variant="primary" onClick={() => { resetForm(); setIsCreateModalOpen(true); }}>
+            + Add Product
+          </Button>
+        }
+      />
 
       {/* Filters */}
       <Card>
-        <div className="p-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 lg:gap-y-3 lg:p-4">
           {/* Search */}
-          <div className="relative w-full sm:w-64 shrink-0">
+          <div className="relative w-full lg:w-64 shrink-0">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
             </svg>
@@ -722,10 +723,10 @@ const Products = () => {
             />
           </div>
 
-          <div className="hidden sm:block w-px self-stretch bg-gray-200" />
+          <div className="hidden lg:block w-px self-stretch bg-gray-200" />
 
           {/* Featured chips */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="chip-row max-lg:w-full" data-scroll-x>
             <span className="text-xs font-medium text-gray-500">Show</span>
             {[
               { label: 'All Products', value: '' },
@@ -736,7 +737,7 @@ const Products = () => {
                 key={opt.value}
                 type="button"
                 onClick={() => setFeaturedFilter(opt.value)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium border whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 max-lg:min-h-9 rounded-full text-xs font-medium border whitespace-nowrap transition-colors ${
                   featuredFilter === opt.value
                     ? 'bg-orange-500 text-white border-orange-500'
                     : 'bg-white text-gray-600 border-gray-300 hover:border-orange-400 hover:text-orange-600'
@@ -747,16 +748,16 @@ const Products = () => {
             ))}
           </div>
 
-          {categories.length > 0 && <div className="hidden sm:block w-px self-stretch bg-gray-200" />}
+          {categories.length > 0 && <div className="hidden lg:block w-px self-stretch bg-gray-200" />}
 
           {/* Category chips */}
           {categories.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="chip-row max-lg:w-full" data-scroll-x>
               <span className="text-xs font-medium text-gray-500">Category</span>
               <button
                 type="button"
                 onClick={() => setCategoryFilter('')}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium border whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 max-lg:min-h-9 rounded-full text-xs font-medium border whitespace-nowrap transition-colors ${
                   categoryFilter === ''
                     ? 'bg-gray-900 text-white border-gray-900'
                     : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400'
@@ -769,7 +770,7 @@ const Products = () => {
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium border capitalize whitespace-nowrap transition-colors ${
+                  className={`px-3 py-1.5 max-lg:min-h-9 rounded-full text-xs font-medium border capitalize whitespace-nowrap transition-colors ${
                     categoryFilter === cat
                       ? 'bg-gray-900 text-white border-gray-900'
                       : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400'
@@ -786,7 +787,7 @@ const Products = () => {
             <button
               type="button"
               onClick={() => { setSearchQuery(''); setCategoryFilter(''); setFeaturedFilter(''); }}
-              className="ml-auto text-xs font-medium text-orange-600 hover:text-orange-700 underline whitespace-nowrap"
+              className="ml-auto max-lg:min-h-9 text-xs font-medium text-orange-600 hover:text-orange-700 underline whitespace-nowrap"
             >
               Clear all filters
             </button>
@@ -795,7 +796,7 @@ const Products = () => {
       </Card>
 
       {/* Table */}
-      <Card>
+      <Card flush>
         <Table
           columns={columns}
           data={products}
@@ -812,7 +813,7 @@ const Products = () => {
         title="Add New Product"
         size="lg"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" disabled={isUploading} onClick={() => { setIsCreateModalOpen(false); resetForm(); }}>Cancel</Button>
             <Button variant="primary" onClick={handleCreate} disabled={!isFormValid || isCreating || isUploading}>
               {isUploading ? 'Uploading...' : isCreating ? 'Creating...' : 'Create Product'}
@@ -830,7 +831,7 @@ const Products = () => {
         title={`Edit: ${selectedProduct?.name || 'Product'}`}
         size="lg"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" disabled={isUploading} onClick={() => { setIsEditModalOpen(false); resetForm(); }}>Cancel</Button>
             <Button variant="primary" onClick={handleUpdate} disabled={!isFormValid || isUpdating || isUploading}>
               {isUploading ? 'Uploading...' : isUpdating ? 'Saving...' : 'Save Changes'}

@@ -498,21 +498,21 @@ const BlogEditor = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       {/* ---- Header ---- */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => navigate('/blog')}
-            className="text-sm text-gray-500 hover:text-gray-700"
+            className="max-lg:min-h-9 text-sm text-gray-500 hover:text-gray-700"
           >
             ← Back to Blog
           </button>
-          <h1 className="text-2xl font-bold text-gray-900 truncate">
+          <h1 className="text-xl lg:text-2xl font-bold text-gray-900 max-lg:line-clamp-2 lg:truncate">
             {form.title || (isNew ? 'New post' : 'Untitled post')}
           </h1>
-          <div className="mt-1 flex items-center gap-3 text-sm">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
             <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
             <span className="text-gray-500">{effectiveReadTime} min read</span>
             <span className="text-gray-400">
@@ -528,7 +528,7 @@ const BlogEditor = () => {
         </div>
 
         {/* ---- Publish controls ---- */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 max-lg:w-full max-lg:*:flex-1 max-lg:*:whitespace-nowrap max-lg:*:px-2 max-lg:*:text-sm">
           {form.status === 'draft' ? (
             <>
               <Button variant="outline" onClick={handleSaveDraft} disabled={isSaving}>
@@ -561,7 +561,7 @@ const BlogEditor = () => {
 
       {/* ---- Tabs ---- */}
       <div className="border-b border-gray-200">
-        <nav className="flex gap-6" role="tablist">
+        <nav className="flex gap-4 lg:gap-6" role="tablist">
           {TABS.map((tab) => (
             <button
               key={tab.id}
@@ -569,7 +569,7 @@ const BlogEditor = () => {
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
+              className={`pb-3 max-lg:px-2 max-lg:pt-2 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === tab.id
                   ? 'border-blue-600 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -623,7 +623,7 @@ const BlogEditor = () => {
               </p>
 
               {form.faqs.map((faq, index) => (
-                <div key={index} className="space-y-3 rounded-lg border border-gray-200 p-4">
+                <div key={index} className="space-y-3 rounded-lg border border-gray-200 p-3 lg:p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-gray-400">FAQ #{index + 1}</span>
                     <div className="flex gap-1">
@@ -632,7 +632,7 @@ const BlogEditor = () => {
                         onClick={() => moveFaq(index, -1)}
                         disabled={index === 0}
                         aria-label="Move FAQ up"
-                        className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
+                        className="rounded border border-gray-300 px-2 py-1 max-lg:min-h-9 max-lg:min-w-9 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
                       >
                         ↑
                       </button>
@@ -641,7 +641,7 @@ const BlogEditor = () => {
                         onClick={() => moveFaq(index, 1)}
                         disabled={index === form.faqs.length - 1}
                         aria-label="Move FAQ down"
-                        className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
+                        className="rounded border border-gray-300 px-2 py-1 max-lg:min-h-9 max-lg:min-w-9 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-30"
                       >
                         ↓
                       </button>
@@ -649,7 +649,7 @@ const BlogEditor = () => {
                         type="button"
                         onClick={() => removeFaq(index)}
                         aria-label="Remove FAQ"
-                        className="rounded border border-red-300 px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                        className="rounded border border-red-300 px-2 py-1 max-lg:min-h-9 text-xs text-red-600 hover:bg-red-50"
                       >
                         Remove
                       </button>
@@ -689,20 +689,20 @@ const BlogEditor = () => {
       {/* ================= PREVIEW ================= */}
       {activeTab === 'preview' && (
         <Card>
-          <div className="max-w-3xl mx-auto py-4">
+          <div className="max-w-3xl mx-auto wrap-anywhere lg:py-4">
             {form.cover_image_url && (
               <img
                 src={form.cover_image_url}
                 alt={form.cover_image_alt || ''}
-                className="w-full rounded-lg mb-8 object-cover max-h-96"
+                className="w-full rounded-lg mb-4 lg:mb-8 object-cover max-h-96"
               />
             )}
 
-            <h1 className="text-4xl leading-tight text-gray-900 font-[Marcellus,Georgia,serif]">
+            <h1 className="text-2xl lg:text-4xl leading-tight text-gray-900 font-[Marcellus,Georgia,serif]">
               {form.title || 'Untitled post'}
             </h1>
 
-            <div className="mt-3 mb-8 flex flex-wrap items-center gap-3 text-sm text-gray-500">
+            <div className="mt-3 mb-5 lg:mb-8 flex flex-wrap items-center gap-3 text-sm text-gray-500">
               {form.author_name && <span>By {form.author_name}</span>}
               <span>{effectiveReadTime} min read</span>
               {form.tags.map((tag) => (
@@ -747,9 +747,9 @@ const BlogEditor = () => {
 
       {/* ================= SEO ================= */}
       {activeTab === 'seo' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
           {/* --- Left: fields --- */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-4 lg:space-y-6">
             <Card title="Search appearance">
               <div className="space-y-4">
                 <div>
@@ -886,7 +886,7 @@ const BlogEditor = () => {
                           type="button"
                           onClick={() => removeTag(tag)}
                           aria-label={`Remove tag ${tag}`}
-                          className="hover:text-blue-950"
+                          className="max-lg:h-8 max-lg:w-8 max-lg:-my-1 max-lg:-mr-2 hover:text-blue-950"
                         >
                           ×
                         </button>
@@ -909,7 +909,7 @@ const BlogEditor = () => {
                           key={tag}
                           type="button"
                           onClick={() => addTag(tag)}
-                          className="px-2 py-0.5 text-xs rounded-full border border-gray-300 text-gray-600 hover:bg-gray-100"
+                          className="px-2 py-0.5 max-lg:min-h-8 max-lg:px-3 text-xs rounded-full border border-gray-300 text-gray-600 hover:bg-gray-100"
                         >
                           + {tag}
                         </button>
@@ -944,7 +944,7 @@ const BlogEditor = () => {
           </div>
 
           {/* --- Right: preview + checks --- */}
-          <div className="space-y-6">
+          <div className="space-y-4 lg:space-y-6">
             <SerpPreview
               title={form.title}
               metaTitle={form.meta_title}

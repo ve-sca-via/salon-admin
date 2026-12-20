@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Modal } from '../components/common/Modal';
@@ -170,16 +171,11 @@ export const SystemConfig = () => {
   // Show error state if API call failed
   if (error) {
     return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">System Configuration</h1>
-          <p className="text-gray-600 mt-1">
-            Manage fees, limits, and platform settings
-          </p>
-        </div>
+      <div className="space-y-4 lg:space-y-6">
+        <PageHeader title="System Configuration" subtitle="Manage fees, limits, and platform settings" />
 
         <Card>
-          <div className="p-12 text-center">
+          <div className="p-4 lg:p-12 text-center">
             <svg className="w-16 h-16 mx-auto text-red-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
@@ -202,23 +198,17 @@ export const SystemConfig = () => {
   const isEmpty = configs.length === 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       {isEmpty ? (
         <>
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">System Configuration</h1>
-              <p className="text-gray-600 mt-1">
-                Manage fees, limits, and platform settings
-              </p>
-            </div>
-            <Button onClick={() => setShowCreateModal(true)}>
-              + Add New Config
-            </Button>
-          </div>
+          <PageHeader
+            title="System Configuration"
+            subtitle="Manage fees, limits, and platform settings"
+            actions={<Button onClick={() => setShowCreateModal(true)}>+ Add New Config</Button>}
+          />
   
           <Card>
-            <div className="p-12 text-center">
+            <div className="p-4 lg:p-12 text-center">
               <svg className="w-16 h-16 mx-auto text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -232,37 +222,23 @@ export const SystemConfig = () => {
         </>
       ) : (
         <>
-      {/* Header with Loading Indicator */}
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold text-gray-900">System Configuration</h1>
-            {isLoading && (
-              <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 border border-blue-200 rounded-full">
-                <svg className="animate-spin h-4 w-4 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
-                <span className="text-sm text-blue-700 font-medium">Loading...</span>
-              </div>
-            )}
-          </div>
-          <p className="text-gray-600 mt-1">
-            Manage fees, limits, and platform settings
-          </p>
-        </div>
-        <Button onClick={() => setShowCreateModal(true)}>
-          <svg className="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-          </svg>
-          Add New Config
-        </Button>
-      </div>
+      <PageHeader
+        title="System Configuration"
+        subtitle={isLoading ? 'Loading…' : 'Manage fees, limits, and platform settings'}
+        actions={
+          <Button aria-label="Add New Config" onClick={() => setShowCreateModal(true)}>
+            <svg className="w-5 h-5 mr-1 lg:mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+            </svg>
+            Add <span className="max-sm:hidden">&nbsp;New Config</span>
+          </Button>
+        }
+      />
 
       {Object.entries(groupedConfigs).map(([category, categoryConfigs]) => (
         <Card key={category}>
-          <div className="p-6">
-            <h2 className="text-xl font-semibold text-gray-900 mb-4 flex items-center">
+          <div className="lg:p-6">
+            <h2 className="text-lg lg:text-xl font-semibold text-gray-900 mb-3 lg:mb-4 flex items-center">
               {category === 'Payments' && (
                 <svg className="w-5 h-5 mr-2 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -285,7 +261,7 @@ export const SystemConfig = () => {
               {categoryConfigs.map((config) => (
                 <div
                   key={config.id}
-                  className={`border rounded-lg p-5 transition-all duration-200 ${
+                  className={`relative border rounded-lg p-3 lg:p-5 transition-all duration-200 ${
                     editingId === config.id 
                       ? 'border-blue-400 bg-blue-50 shadow-md' 
                       : !config.is_active 
@@ -295,8 +271,8 @@ export const SystemConfig = () => {
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-2 flex-wrap">
-                        <h3 className="font-semibold text-gray-900 text-lg">
+                      <div className="flex items-center gap-x-2 gap-y-1 mb-2 flex-wrap max-lg:pr-10">
+                        <h3 className="font-semibold text-gray-900 text-base lg:text-lg wrap-anywhere">
                           {config.config_key}
                         </h3>
                         {!config.is_active && (
@@ -327,7 +303,8 @@ export const SystemConfig = () => {
                                 <button
                                   type="button"
                                   onClick={() => setShowValue(prev => ({ ...prev, [`edit_${config.id}`]: !prev[`edit_${config.id}`] }))}
-                                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                                  aria-label="Show or hide value"
+                                  className="absolute right-1 top-1/2 transform -translate-y-1/2 p-2 text-gray-500 hover:text-gray-700"
                                 >
                                   {showValue[`edit_${config.id}`] ? (
                                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>
@@ -426,9 +403,9 @@ export const SystemConfig = () => {
                           )}
 
                           <div className="flex items-center gap-3">
-                            <div className="flex-1 px-4 py-3 bg-gradient-to-r from-gray-50 to-gray-100 rounded-lg border border-gray-200">
+                            <div className="min-w-0 flex-1 px-3 py-2 lg:px-4 lg:py-3 bg-gradient-to-r from-gray-50 to-gray-100 rounded-lg border border-gray-200">
                               <div className="flex items-center justify-between">
-                                <span className="font-mono text-base font-semibold text-gray-900">
+                                <span className="min-w-0 break-all font-mono text-sm lg:text-base font-semibold text-gray-900">
                                   {isSensitiveConfig(config.config_key) ? (
                                     showValue[config.id] ? config.config_value : '••••••••••••'
                                   ) : (
@@ -438,7 +415,7 @@ export const SystemConfig = () => {
                                 {isSensitiveConfig(config.config_key) && (
                                   <button
                                     onClick={() => toggleShowValue(config.id)}
-                                    className="ml-3 text-gray-500 hover:text-gray-700 transition-colors"
+                                    className="ml-1 p-2 text-gray-500 hover:text-gray-700 transition-colors"
                                     title={showValue[config.id] ? 'Hide value' : 'Show value'}
                                   >
                                     {showValue[config.id] ? (
@@ -461,7 +438,7 @@ export const SystemConfig = () => {
                     </div>
 
                     {editingId !== config.id && (
-                      <div className="relative">
+                      <div className="relative max-lg:absolute max-lg:right-1 max-lg:top-1">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -485,7 +462,7 @@ export const SystemConfig = () => {
                                 handleEdit(config);
                                 setMenuOpen(null);
                               }}
-                              className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-3"
+                              className="w-full px-4 py-2 max-lg:py-3 text-left text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-3"
                             >
                               <svg className="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -498,7 +475,7 @@ export const SystemConfig = () => {
                                 handleDelete(config.config_key);
                                 setMenuOpen(null);
                               }}
-                              className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3"
+                              className="w-full px-4 py-2 max-lg:py-3 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-3"
                             >
                               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -512,8 +489,8 @@ export const SystemConfig = () => {
                   </div>
 
                   {editingId !== config.id && (
-                    <div className="mt-4 pt-3 border-t border-gray-200 flex items-center justify-between text-xs text-gray-500">
-                      <div className="flex items-center gap-4">
+                    <div className="mt-3 pt-2 lg:mt-4 lg:pt-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-gray-500">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 wrap-anywhere">
                         <span className="flex items-center gap-1">
                           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -529,7 +506,7 @@ export const SystemConfig = () => {
                           </span>
                         )}
                       </div>
-                      <span className="text-gray-400">ID: {config.id}</span>
+                      <span className="text-gray-400 max-lg:hidden">ID: {config.id}</span>
                     </div>
                   )}
                 </div>
@@ -541,15 +518,15 @@ export const SystemConfig = () => {
 
       {configs.length === 0 && !isLoading && (
         <Card>
-          <div className="p-12 text-center">
+          <div className="p-4 lg:p-12 text-center">
             <p className="text-gray-500">No configurations found. Create one to get started.</p>
           </div>
         </Card>
       )}
 
       <Card>
-        <div className="p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-3">💡 Configuration Tips</h2>
+        <div className="lg:p-6">
+          <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">💡 Configuration Tips</h2>
           <ul className="space-y-2 text-sm text-gray-600">
             <li className="flex items-start">
               <span className="text-blue-600 mr-2">•</span>
@@ -581,7 +558,7 @@ export const SystemConfig = () => {
         size="md"
       >
         <form onSubmit={handleCreate} className="space-y-5">
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 sm:p-4">
             <div className="flex gap-3">
               <svg className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -661,7 +638,8 @@ export const SystemConfig = () => {
                 <button
                   type="button"
                   onClick={() => setShowValue(prev => ({ ...prev, new: !prev.new }))}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  aria-label="Show or hide value"
+                                  className="absolute right-1 top-1/2 transform -translate-y-1/2 p-2 text-gray-500 hover:text-gray-700"
                 >
                   {showValue['new'] ? (
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>
@@ -705,7 +683,7 @@ export const SystemConfig = () => {
             </span>
           </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
+          <div className="form-actions pt-4 border-t border-gray-200">
             <Button
               type="button"
               variant="outline"

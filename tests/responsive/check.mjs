@@ -1,0 +1,313 @@
+/**
+ * Responsive check: opens every admin screen (and its dialogs) on phone, tablet
+ * and desktop sizes and fails if anything leaves the display.
+ *
+ *   npm run test:responsive                      all screens, all sizes
+ *   npm run test:responsive -- --only=users,salons
+ *   npm run test:responsive -- --sizes=360,1280
+ *   npm run test:responsive -- --shots=DIR       also save a screenshot of each
+ *
+ * The API is mocked (fixtures.mjs) and every other request is blocked, so this
+ * never touches a real backend. Rules it enforces: docs/RESPONSIVE_GUIDE.md.
+ */
+import { mkdirSync } from 'node:fs';
+import { cpus } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { build, preview } from 'vite';
+import { mockResponse } from './fixtures.mjs';
+
+const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
+const only = arg('only')?.split(',');
+const shots = arg('shots');
+const wantedSizes = arg('sizes')?.split(',');
+
+const SIZES = [
+  { name: '320', width: 320, height: 568 }, // smallest phone still in use
+  { name: '360', width: 360, height: 740 }, // most budget Android phones
+  { name: '390', width: 390, height: 844 }, // iPhone 12-16
+  { name: '430', width: 430, height: 932 }, // large phones
+  { name: 'landscape', width: 844, height: 390 },
+  { name: '768', width: 768, height: 1024 }, // small tablet
+  { name: '1024', width: 1024, height: 768, desktop: true }, // first desktop size
+  { name: '1280', width: 1280, height: 800, desktop: true },
+].filter((s) => !wantedSizes || wantedSizes.includes(s.name));
+
+const click = (role, name, nth = 0) => (page) => page.getByRole(role, { name }).nth(nth).click();
+const button = (name, nth) => click('button', name, nth);
+const menu = (label) => async (page) => {
+  await page.getByTitle('More actions').first().click();
+  if (label) await page.getByRole('button', { name: label }).first().click();
+};
+
+/**
+ * `content` is the first piece of real information on the screen. On phones it
+ * must start within the first 60% of the display, not below a wall of cards.
+ */
+const SCREENS = [
+  { name: 'login', path: '/login', signedOut: true },
+  { name: 'dashboard', path: '/', content: 'main h3', mobileOnly: ['drawer'], open: {
+    drawer: button('Open menu'), account: button(/Priyanka/) } },
+  { name: 'pending-salons', path: '/pending-salons', content: 'tbody tr', open: {
+    review: button('Review'),
+    reject: async (page) => { await button('Review')(page); await button('Reject')(page); } } },
+  { name: 'salons', path: '/salons', content: 'tbody tr', open: { menu: menu(), details: menu('View Details') } },
+  { name: 'users', path: '/users', content: 'tbody tr', open: { edit: button('Edit'), create: button(/^Create/) } },
+  { name: 'rm-management', path: '/rm-management', content: 'tbody tr', open: {
+    view: button('View'), edit: button('Edit'), move: button('Move salons') } },
+  { name: 'appointments', path: '/appointments', content: 'tbody tr', open: { view: button('View') } },
+  { name: 'career-applications', path: '/career-applications', content: 'tbody tr', open: {
+    view: button('View'), update: button('Update') } },
+  { name: 'partner-requests', path: '/partner-requests', content: 'tbody tr', open: {
+    view: button('View'), update: button('Update') } },
+  { name: 'services', path: '/services', content: 'tbody tr', open: {
+    subcategories: button(/Subcategories/), create: button(/Add Category/), menu: menu() } },
+  { name: 'products', path: '/products', content: 'tbody tr', open: {
+    create: button(/Add Product/), edit: async (page) => { await page.getByTitle('More actions').nth(1).click(); await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); },
+    stock: menu('Stock & history') } },
+  { name: 'product-orders', path: '/product-orders', content: 'tbody tr', open: {
+    view: button('View & Update'), shipped: button('View & Update', 1), refund: button('View & Update', 3) } },
+  { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: button('Edit') } },
+  { name: 'banners', path: '/banners', content: 'main li', open: { create: button(/Add Banner/) } },
+  { name: 'notifications', path: '/notifications', content: '[data-testid=campaign-row]', open: {
+    create: button(/New notification/), test: button('Test'), schedule: button('Schedule') } },
+  { name: 'blog', path: '/blog', content: 'tbody tr' },
+  { name: 'blog-editor', path: '/blog/post-1/edit', open: { preview: click('tab', 'Preview'), seo: click('tab', /SEO/) } },
+  { name: 'system-config', path: '/system-config', content: 'main h3', open: {
+    menu: async (page) => page.getByTitle('More options').first().click(),
+    edit: async (page) => { await page.getByTitle('More options').first().click(); await page.getByRole('button', { name: 'Edit Configuration' }).click(); },
+    create: button(/Add New Config/) } },
+  { name: 'feature-flags', path: '/feature-flags', content: 'main h3' },
+  { name: 'not-found', path: '/nope' },
+].filter((s) => !only || only.includes(s.name));
+
+/** Runs in the page. Returns a list of problems. */
+const inspect = ({ desktop, content }) => {
+  const problems = [];
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const label = (el) => {
+    const text = (el.innerText || el.value || el.title || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    return `<${el.tagName.toLowerCase()}> "${text}"`;
+  };
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && el.checkVisibility({ visibilityProperty: true, opacityProperty: false });
+  };
+  const scrollsX = (el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth;
+  const inScroller = (el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) if (scrollsX(p)) return true;
+    return false;
+  };
+
+  if (document.documentElement.scrollWidth > vw) {
+    problems.push(`page scrolls sideways (${document.documentElement.scrollWidth}px wide on ${vw}px)`);
+  }
+
+  const reported = [];
+  const under = (el) => reported.some((r) => r.contains(el));
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
+    if (!visible(el) || under(el) || el.closest('.sr-only, .Toastify, option, [data-decorative]')) continue;
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+
+    if ((r.right > vw + 1 || r.left < -1) && !inScroller(el)) {
+      problems.push(`leaves the display: ${label(el)} (${Math.round(r.left)}..${Math.round(r.right)} of ${vw})`);
+      reported.push(el);
+      continue;
+    }
+    // Text cut off with no ellipsis and no way to scroll to it.
+    if (/hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 2
+      && !/INPUT|SELECT|TEXTAREA/.test(el.tagName)) {
+      problems.push(`cut off: ${label(el)} (${el.scrollWidth} in ${el.clientWidth})`);
+      reported.push(el);
+      continue;
+    }
+    // Content spilling out of its own box and over its neighbours.
+    if (style.overflowX === 'visible' && style.display !== 'inline' && el.clientWidth > 0
+      && el.scrollWidth > el.clientWidth + 4 && !inScroller(el)) {
+      problems.push(`spills out of its box: ${label(el)} (${el.scrollWidth} in ${el.clientWidth})`);
+      reported.push(el);
+      continue;
+    }
+    if (desktop) continue;
+    if (el.tagName === 'BUTTON' && (r.height < 32 || r.width < 28)) {
+      problems.push(`too small to tap: ${label(el)} ${el.title} (${Math.round(r.width)}x${Math.round(r.height)})`);
+    }
+    if (/INPUT|SELECT|TEXTAREA/.test(el.tagName) && !/checkbox|radio|file/.test(el.type) && parseFloat(style.fontSize) < 16) {
+      problems.push(`iPhone will zoom in on focus (font under 16px): ${label(el)} ${el.placeholder || ''}`);
+    }
+    if (el.tagName === 'TABLE' || el.tagName === 'UL' || el.tagName === 'DIV') {
+      if (scrollsX(el) && !el.closest('[data-scroll-x]')) problems.push(`sideways scrolling area: ${label(el)}`);
+    }
+  }
+
+  // A dialog must fit the display, with its title and buttons reachable.
+  const dialog = document.querySelector('[role=dialog]');
+  if (dialog) {
+    const r = dialog.getBoundingClientRect();
+    if (r.top < -1 || r.bottom > vh + 1) problems.push(`dialog is taller than the display (${Math.round(r.top)}..${Math.round(r.bottom)} of ${vh})`);
+  }
+
+  if (content && !desktop && vh > vw) {
+    const el = [...document.querySelectorAll(content)].find(visible);
+    if (!el) problems.push('main content not found');
+    else {
+      const start = Math.round((el.getBoundingClientRect().top / vh) * 100);
+      if (start > 60) problems.push(`main content starts ${start}% down the display (limit 60%)`);
+    }
+  }
+  return problems;
+};
+
+const jwt = (() => {
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const iat = Math.floor(Date.now() / 1000);
+  return `${enc({ alg: 'none' })}.${enc({ sub: 'me', iat, exp: iat + 86_400 })}.x`;
+})();
+
+// The real production build, kept out of dist/.
+const outDir = 'node_modules/.cache/responsive-build';
+await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } });
+const server = await preview({ logLevel: 'error', build: { outDir }, preview: { port: 5199, strictPort: false } });
+const origin = `http://localhost:${server.httpServer.address().port}`;
+const browser = await chromium.launch();
+if (shots) mkdirSync(shots, { recursive: true });
+
+const newContext = async (size, screen) => {
+  const context = await browser.newContext({
+    viewport: { width: size.width, height: size.height },
+    isMobile: !size.desktop,
+    hasTouch: !size.desktop,
+    locale: 'en-IN',
+    timezoneId: 'Asia/Kolkata',
+    reducedMotion: 'reduce',
+  });
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin || url.protocol === 'data:' || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return route.continue();
+    if (!url.pathname.startsWith('/api/')) return route.abort();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const json = mockResponse(url.pathname);
+    if (json === undefined) unmocked.add(url.pathname);
+    return route.fulfill({ status: json === undefined ? 404 : 200, headers, json: json ?? { detail: 'not mocked' } });
+  });
+  if (!screen.signedOut) {
+    await context.addInitScript((token) => {
+      localStorage.setItem('access_token', token);
+      localStorage.setItem('refresh_token', token);
+      localStorage.setItem('lastActivityAt', String(Date.now()));
+    }, jwt);
+  }
+  return context;
+};
+
+const unmocked = new Set();
+const failures = [];
+let checked = 0;
+
+/** One screen on every size of a group: opened once, then measured at each size. */
+const runOne = async ({ sizes, screen }) => {
+  const context = await newContext(sizes[0], screen);
+  const page = await context.newPage();
+  page.setDefaultTimeout(8_000);
+  page.on('pageerror', (e) => failures.push(`${screen.name} @${sizes[0].name}: script error: ${e.message}`));
+
+  const load = async () => {
+    await page.setViewportSize(sizes[0]);
+    await page.goto(origin + screen.path);
+    if (screen.content) await page.locator(screen.content).first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    // Late data still loading behind the first content.
+    await page.waitForFunction(() => !document.querySelector('.animate-pulse, .animate-spin'));
+  };
+  const check = async (state, content) => {
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(200);
+      const problems = await page.evaluate(inspect, { desktop: Boolean(size.desktop), content });
+      checked += 1;
+      const where = `${screen.name}${state ? `/${state}` : ''} @${size.name}`;
+      for (const problem of new Set(problems)) failures.push(`${where}: ${problem}`);
+      if (shots) {
+        await page.screenshot({ path: join(shots, `${screen.name}${state ? `-${state}` : ''}@${size.name}.png`), fullPage: !state });
+      }
+    }
+  };
+
+  try {
+    await load();
+    await check('', screen.content);
+    for (const [state, open] of Object.entries(screen.open || {})) {
+      if (sizes[0].desktop && screen.mobileOnly?.includes(state)) continue;
+      try {
+        await load();
+        await open(page);
+        await check(state);
+      } catch (e) {
+        failures.push(`${screen.name}/${state} @${sizes[0].name}: could not open: ${e.message.split('\n')[0]}`);
+      }
+    }
+  } catch (e) {
+    failures.push(`${screen.name} @${sizes[0].name}: did not load: ${e.message.split('\n')[0]}`);
+  } finally {
+    await context.close();
+  }
+};
+
+const groups = [SIZES.filter((s) => !s.desktop), SIZES.filter((s) => s.desktop)].filter((g) => g.length);
+const queue = SCREENS.flatMap((screen) => groups.map((sizes) => ({ sizes, screen })));
+const workers = Math.max(2, Math.min(8, Math.floor(cpus().length * 0.65)));
+await Promise.all(Array.from({ length: workers }, async () => {
+  while (queue.length) await runOne(queue.shift());
+}));
+
+/** The phone menu must open, and get out of the way by every route. */
+const checkDrawer = async () => {
+  const context = await newContext({ width: 360, height: 740 }, {});
+  const page = await context.newPage();
+  page.setDefaultTimeout(8_000);
+  const drawer = page.locator('#admin-sidebar');
+  const open = async () => {
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await drawer.waitFor({ state: 'visible' });
+  };
+  const closed = () => drawer.waitFor({ state: 'hidden' });
+  try {
+    await page.goto(origin);
+    await closed();
+    await open();
+    await page.keyboard.press('Escape');
+    await closed();
+    await open();
+    await page.getByRole('button', { name: 'Close menu' }).click();
+    await closed();
+    await open();
+    await page.touchscreen.tap(340, 500); // the dimmed page beside the drawer
+    await closed();
+    await open();
+    await drawer.getByRole('link', { name: 'Users' }).click();
+    await page.waitForURL('**/users');
+    await closed();
+    if (await page.evaluate(() => document.body.style.overflow === 'hidden')) failures.push('drawer: page stays locked after closing');
+  } catch (e) {
+    failures.push(`drawer: ${e.message.split('\n')[0]}`);
+  } finally {
+    await context.close();
+  }
+};
+await checkDrawer();
+
+await browser.close();
+await server.close();
+
+if (unmocked.size) console.log(`Not mocked (add to fixtures.mjs): ${[...unmocked].join(', ')}`);
+if (failures.length) {
+  console.log(failures.sort().join('\n'));
+  console.log(`\n${failures.length} problems in ${checked} views`);
+  process.exit(1);
+}
+console.log(`OK: ${checked} views, nothing leaves the display`);
+process.exit(0);

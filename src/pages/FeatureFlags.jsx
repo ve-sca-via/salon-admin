@@ -23,6 +23,7 @@ import {
   useUpdateFeatureStatusMutation,
 } from '../services/api/featureApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Badge } from '../components/common/Badge';
 import { PageLoader } from '../components/common/LoadingSpinner';
 
@@ -97,18 +98,15 @@ const FeatureFlags = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Feature Flags</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Controls which features the client&apos;s admin panel exposes. Changes
-          apply immediately.
-        </p>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Feature Flags"
+        subtitle="Controls which features the client's admin panel exposes. Changes apply immediately."
+      />
 
       {/* Legend — the three statuses are not self-explanatory from the labels. */}
       <Card>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
           {STATUSES.map((s) => (
             <div key={s.value} className="flex items-start gap-2">
               <Badge variant={s.variant} size="sm">{s.label}</Badge>
@@ -135,7 +133,7 @@ const FeatureFlags = () => {
 
             return (
               <Card key={feature.key}>
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-3 lg:gap-4 lg:flex-row lg:items-center lg:justify-between">
                   {/* Identity */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -143,7 +141,7 @@ const FeatureFlags = () => {
                         {feature.name}
                       </h3>
                       <Badge variant={meta.variant} size="sm">{meta.label}</Badge>
-                      <code className="text-xs text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
+                      <code className="text-xs text-gray-500 break-all bg-gray-100 px-1.5 py-0.5 rounded">
                         {feature.key}
                       </code>
                     </div>
@@ -163,7 +161,7 @@ const FeatureFlags = () => {
 
                   {/* Segmented status control */}
                   <div
-                    className="inline-flex rounded-lg border border-gray-300 overflow-hidden shrink-0 self-start"
+                    className="flex w-full rounded-lg border border-gray-300 overflow-hidden shrink-0 lg:w-auto lg:self-start"
                     role="group"
                     aria-label={`Status for ${feature.name}`}
                   >
@@ -178,7 +176,7 @@ const FeatureFlags = () => {
                           aria-pressed={active}
                           title={s.help}
                           className={[
-                            'px-4 py-2 text-sm font-medium transition-colors',
+                            'flex-1 px-2 py-2 max-lg:min-h-11 text-sm font-medium whitespace-nowrap transition-colors lg:px-4',
                             'border-r border-gray-300 last:border-r-0',
                             'disabled:opacity-50 disabled:cursor-not-allowed',
                             active

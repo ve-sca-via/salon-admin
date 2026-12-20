@@ -1,7 +1,13 @@
-import { useEffect } from 'react';
-import { Button } from './Button';
+import { useEffect, useId } from 'react';
 
+/**
+ * Dialog. Below sm it is a sheet attached to the bottom of the display; above
+ * that it is centred. The title and footer stay put and only the body scrolls,
+ * so content inside must not add its own max-height or scrolling.
+ */
 export const Modal = ({ isOpen, onClose, title, children, footer, size = 'md' }) => {
+  const titleId = useId();
+
   useEffect(() => {
     const handleEscape = (e) => {
       if (e.key === 'Escape') onClose();
@@ -21,52 +27,44 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = 'md' })
   if (!isOpen) return null;
 
   const sizes = {
-    sm: 'max-w-md',
-    md: 'max-w-2xl',
-    lg: 'max-w-4xl',
-    xl: 'max-w-6xl',
+    sm: 'sm:max-w-md',
+    md: 'sm:max-w-2xl',
+    lg: 'sm:max-w-4xl',
+    xl: 'sm:max-w-6xl',
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
-        {/* Backdrop */}
-        <div
-          className="fixed inset-0 transition-opacity bg-gray-500 bg-opacity-75"
-          onClick={onClose}
-        />
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-gray-900/50" onClick={onClose} />
 
-        {/* Modal */}
-        <div className={`relative inline-block w-full ${sizes[size]} my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-xl rounded-lg z-10`}>
-          {/* Header */}
-          {title && (
-            <div className="px-6 py-4 border-b border-gray-200">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-medium text-gray-900">{title}</h3>
-                <button
-                  onClick={onClose}
-                  className="text-gray-400 hover:text-gray-500 focus:outline-none"
-                >
-                  <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Body */}
-          <div className="px-6 py-4">
-            {children}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        className={`relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white text-left shadow-xl sm:max-h-full sm:rounded-lg ${sizes[size]}`}
+      >
+        {title && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 py-2 pl-4 pr-2 sm:py-4 sm:pl-6 sm:pr-4">
+            <h3 id={titleId} className="min-w-0 truncate text-lg font-medium text-gray-900">{title}</h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close dialog"
+              className="shrink-0 rounded-lg p-2 text-gray-400 hover:text-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
           </div>
+        )}
 
-          {/* Footer */}
-          {footer && (
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200">
-              {footer}
-            </div>
-          )}
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">{children}</div>
+
+        {footer && (
+          <div className="shrink-0 border-t border-gray-200 bg-gray-50 px-4 py-3 sm:px-6 sm:py-4">{footer}</div>
+        )}
       </div>
     </div>
   );

@@ -217,15 +217,15 @@ export const ActivityItem = ({ activity }) => {
   const description = getActivityDescription(activity);
 
   return (
-    <div className="flex items-start space-x-3 p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+    <div className="flex items-start space-x-3 p-2.5 lg:p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
       <div className="flex-shrink-0 mt-1">
         <ActivityIcon action={activity.action} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-gray-900 truncate">
+        <p className="text-sm font-medium text-gray-900 wrap-anywhere max-lg:line-clamp-3 lg:truncate">
           {description}
         </p>
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="text-xs text-gray-500 mt-1 wrap-anywhere">
           {userName} • {timeAgo}
         </p>
       </div>
@@ -277,7 +277,7 @@ export const ActivityFeed = ({ activities, isLoading, error }) => {
   }
 
   return (
-    <div className="space-y-3 max-h-[400px] overflow-y-auto">
+    <div className="space-y-2 lg:space-y-3 lg:max-h-[400px] lg:overflow-y-auto">
       {visibleActivities.map((activity) => (
         <ActivityItem key={activity.id} activity={activity} />
       ))}

@@ -11,6 +11,7 @@ import {
 import { Table } from '../components/common/Table';
 import { Modal } from '../components/common/Modal';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
 import { Dropdown, DropdownItem, DropdownDivider, DropdownTrigger } from '../components/common/Dropdown';
@@ -235,6 +236,7 @@ const Salons = () => {
   const columns = [
     {
       header: 'Salon',
+      mobile: 'title',
       accessor: 'business_name',
       cell: (salon) => (
         <div className="flex flex-col">
@@ -291,7 +293,7 @@ const Salons = () => {
       accessor: 'registration_fee_paid',
       cell: (salon) => (
         <Badge 
-          variant={salon.registration_fee_paid ? 'success' : 'error'}
+          variant={salon.registration_fee_paid ? 'success' : 'danger'}
           className="w-fit"
         >
           {salon.registration_fee_paid ? (
@@ -326,22 +328,24 @@ const Salons = () => {
     },
     {
       header: 'Contact',
+      mobile: 'wide',
       accessor: 'contact',
       cell: (salon) => (
-        <div className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-sm max-lg:flex-row max-lg:flex-wrap max-lg:gap-x-4">
           <div className="flex items-center gap-1 text-gray-600">
             <Phone className="w-3 h-3" />
             <span>{salon.phone || 'N/A'}</span>
           </div>
-          <div className="flex items-center gap-1 text-gray-600 truncate max-w-[200px]">
-            <Mail className="w-3 h-3" />
-            <span className="truncate" title={salon.email}>{displayEmail(salon.email)}</span>
+          <div className="flex items-center gap-1 text-gray-600 min-w-0 lg:max-w-[200px]">
+            <Mail className="w-3 h-3 shrink-0" />
+            <span className="lg:truncate" title={salon.email}>{displayEmail(salon.email)}</span>
           </div>
         </div>
       )
     },
     {
       header: 'Registered',
+      mobile: 'hidden',
       accessor: 'created_at',
       cell: (salon) => (
         <div className="flex flex-col text-sm">
@@ -358,6 +362,7 @@ const Salons = () => {
     },
     {
       header: 'Actions',
+      mobile: 'corner',
       accessor: 'actions',
       cell: (salon) => (
         <Dropdown trigger={<DropdownTrigger />}>
@@ -421,25 +426,20 @@ const Salons = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Salon Management</h1>
-          <p className="text-gray-600 mt-1">Monitor and manage all salons in the network</p>
-        </div>
-      </div>
+      <PageHeader title="Salon Management" subtitle="Monitor and manage all salons in the network" />
 
       {/* Tabs & Search */}
-      <Card className="p-4">
-        <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+      <Card className="lg:p-4">
+        <div className="flex flex-col lg:flex-row gap-3 lg:gap-4 items-start lg:items-center justify-between">
           {/* Tabs */}
-          <div className="flex flex-wrap gap-2">
+          <div className="chip-row w-full lg:w-auto" data-scroll-x>
             {tabs.map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                className={`px-3 py-2 lg:px-4 rounded-lg text-sm font-medium transition-colors ${
                   activeTab === tab.id
                     ? 'bg-indigo-600 text-white'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -472,9 +472,9 @@ const Salons = () => {
       </Card>
 
       {/* Salons Table */}
-      <Card className="overflow-hidden">
+      <Card flush className="lg:overflow-hidden">
         {filteredSalons.length === 0 ? (
-          <div className="p-12 text-center">
+          <div className="p-6 lg:p-12 text-center">
             <Filter className="w-12 h-12 text-gray-400 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-gray-900 mb-2">No salons found</h3>
             <p className="text-gray-500">
@@ -501,11 +501,11 @@ const Salons = () => {
         size="xl"
       >
         {selectedSalon && (
-          <div className="space-y-6">
+          <div className="space-y-4 lg:space-y-6">
             {/* Basic Information */}
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Basic Information</h3>
-              <div className="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Basic Information</h3>
+              <div className="info-grid bg-gray-50 p-3 sm:p-4 rounded-lg">
                 <div>
                   <p className="text-sm text-gray-600">Business Name</p>
                   <p className="font-medium">{selectedSalon.business_name}</p>
@@ -533,13 +533,13 @@ const Salons = () => {
                 {selectedSalon.latitude && selectedSalon.longitude && (
                   <div className="col-span-2">
                     <p className="text-sm text-gray-600">Coordinates</p>
-                    <p className="font-medium text-xs flex items-center gap-2">
+                    <p className="font-medium text-xs flex flex-wrap items-center gap-x-2">
                       <span>📍 {selectedSalon.latitude.toFixed(6)}, {selectedSalon.longitude.toFixed(6)}</span>
                       <a 
                         href={`https://www.google.com/maps?q=${selectedSalon.latitude},${selectedSalon.longitude}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-600 hover:underline"
+                        className="py-2 text-blue-600 hover:underline"
                       >
                         View on Map →
                       </a>
@@ -560,8 +560,8 @@ const Salons = () => {
             {/* Legal & Compliance */}
             {(selectedSalon.gst_number || selectedSalon.pan_number || selectedSalon.business_license) && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">Legal & Compliance</h3>
-                <div className="grid grid-cols-2 gap-4 bg-green-50 p-4 rounded-lg">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Legal & Compliance</h3>
+                <div className="info-grid bg-green-50 p-3 sm:p-4 rounded-lg">
                   {selectedSalon.gst_number && (
                     <div>
                       <p className="text-sm text-gray-600">GST Number</p>
@@ -593,8 +593,8 @@ const Salons = () => {
             
             {/* Documents & Links */}
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Documents & Links</h3>
-              <div className={`grid ${selectedSalon.is_active && selectedSalon.is_verified && selectedSalon.registration_fee_paid ? 'grid-cols-2' : 'grid-cols-1'} gap-4 bg-gray-50 p-4 rounded-lg`}>
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Documents & Links</h3>
+              <div className={`grid ${selectedSalon.is_active && selectedSalon.is_verified && selectedSalon.registration_fee_paid ? 'grid-cols-2' : 'grid-cols-1'} gap-3 sm:gap-4 bg-gray-50 p-3 sm:p-4 rounded-lg`}>
                 {selectedSalon.agreement_document_url && (
                   <div>
                     <p className="text-sm text-gray-600 mb-2">Agreement Document</p>
@@ -609,7 +609,7 @@ const Salons = () => {
                           toast.error('Failed to load agreement document');
                         }
                       }}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors cursor-pointer shadow-sm"
+                      className="inline-flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors cursor-pointer shadow-sm"
                     >
                       <FileText className="w-4 h-4" />
                       View Agreement
@@ -624,7 +624,7 @@ const Salons = () => {
                       href={`${FRONTEND_URL}/salons/${selectedSalon.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-colors shadow-sm"
+                      className="inline-flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-colors shadow-sm"
                     >
                       <Eye className="w-4 h-4" />
                       Visit Salon
@@ -637,13 +637,13 @@ const Salons = () => {
             {/* Business Hours & Schedule */}
             {selectedSalon.documents?.business_hours && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">📅 Business Hours</h3>
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-200">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📅 Business Hours</h3>
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-3 sm:p-4 rounded-lg border border-blue-200">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
                     {Object.entries(selectedSalon.documents.business_hours)
                       .filter(([day, hours]) => hours && hours !== 'Closed')
                       .map(([day, hours]) => (
-                        <div key={day} className="bg-white p-3 rounded-lg shadow-sm border border-blue-100">
+                        <div key={day} className="bg-white p-2 sm:p-3 rounded-lg shadow-sm border border-blue-100">
                           <p className="text-xs font-semibold text-gray-500 uppercase mb-1">{day}</p>
                           <p className="text-sm font-medium text-gray-900">{hours}</p>
                         </div>
@@ -675,8 +675,8 @@ const Salons = () => {
               
               return (
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-3">🛠️ Facilities</h3>
-                  <div className="bg-teal-50 p-4 rounded-lg border border-teal-200">
+                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">🛠️ Facilities</h3>
+                  <div className="bg-teal-50 p-3 sm:p-4 rounded-lg border border-teal-200">
                     <div className="flex flex-wrap gap-2 text-sm">
                       {activeFacilities.map(([key]) => {
                         const label = key.replace('facility_', '').split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -694,9 +694,9 @@ const Salons = () => {
 
             {/* Status Info */}
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Status & Compliance</h3>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="flex items-center gap-2 p-3 rounded-lg" style={{backgroundColor: selectedSalon.is_active ? '#f0fdf4' : '#fef2f2'}}>
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Status & Compliance</h3>
+              <div className="grid grid-cols-3 gap-2 sm:gap-4">
+                <div className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-lg max-sm:flex-col max-sm:gap-1 max-sm:text-center" style={{backgroundColor: selectedSalon.is_active ? '#f0fdf4' : '#fef2f2'}}>
                   {selectedSalon.is_active ? (
                     <CheckCircle className="w-5 h-5 text-green-500" />
                   ) : (
@@ -704,7 +704,7 @@ const Salons = () => {
                   )}
                   <span className="text-sm font-medium">{selectedSalon.is_active ? 'Active' : 'Inactive'}</span>
                 </div>
-                <div className="flex items-center gap-2 p-3 rounded-lg" style={{backgroundColor: selectedSalon.is_verified ? '#f0fdf4' : '#fef9e7'}}>
+                <div className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-lg max-sm:flex-col max-sm:gap-1 max-sm:text-center" style={{backgroundColor: selectedSalon.is_verified ? '#f0fdf4' : '#fef9e7'}}>
                   {selectedSalon.is_verified ? (
                     <Shield className="w-5 h-5 text-green-500" />
                   ) : (
@@ -712,7 +712,7 @@ const Salons = () => {
                   )}
                   <span className="text-sm font-medium">{selectedSalon.is_verified ? 'Verified' : 'Not Verified'}</span>
                 </div>
-                <div className="flex items-center gap-2 p-3 rounded-lg" style={{backgroundColor: selectedSalon.registration_fee_paid ? '#f0fdf4' : '#fef2f2'}}>
+                <div className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-lg max-sm:flex-col max-sm:gap-1 max-sm:text-center" style={{backgroundColor: selectedSalon.registration_fee_paid ? '#f0fdf4' : '#fef2f2'}}>
                   {selectedSalon.registration_fee_paid ? (
                     <CheckCircle className="w-5 h-5 text-green-500" />
                   ) : (
@@ -735,7 +735,7 @@ const Salons = () => {
                     value={feeInput}
                     onChange={(e) => setFeeInput(e.target.value)}
                     placeholder={`Default (${selectedSalon.salon_type === 'regular_buyer' ? 'regular buyer' : 'vendor'} fee)`}
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     disabled={selectedSalon.registration_fee_paid}
                   />
                   <Button
@@ -756,7 +756,7 @@ const Salons = () => {
 
             {/* Performance */}
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Performance Metrics</h3>
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Performance Metrics</h3>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <span className="text-gray-600 text-sm">Average Rating:</span>
@@ -774,22 +774,22 @@ const Salons = () => {
 
             {/* Timeline */}
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Timeline</h3>
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Timeline</h3>
               <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2">
                   <Calendar className="w-4 h-4 text-gray-400" />
                   <span className="text-gray-600">Created:</span>
                   <span className="font-medium">{new Date(selectedSalon.created_at).toLocaleString()}</span>
                 </div>
                 {selectedSalon.approved_at && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2">
                     <CheckCircle className="w-4 h-4 text-green-500" />
                     <span className="text-gray-600">Approved:</span>
                     <span className="font-medium">{new Date(selectedSalon.approved_at).toLocaleString()}</span>
                   </div>
                 )}
                 {selectedSalon.registration_paid_at && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2">
                     <CheckCircle className="w-4 h-4 text-green-500" />
                     <span className="text-gray-600">Payment Received:</span>
                     <span className="font-medium">{new Date(selectedSalon.registration_paid_at).toLocaleString()}</span>
@@ -801,7 +801,7 @@ const Salons = () => {
             {/* Relationships - Who Submitted */}
             {(selectedSalon.profiles || selectedSalon.rm_profiles) && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-4">Submission Details</h3>
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Submission Details</h3>
                 <div className="space-y-3 text-sm">
                   {selectedSalon.rm_profiles && (
                     <div className="p-3 bg-blue-50 rounded-lg border border-blue-100">
@@ -848,7 +848,7 @@ const Salons = () => {
             )}
 
             {/* Action Buttons */}
-            <div className="flex gap-3 pt-4 border-t">
+            <div className="flex gap-2 sm:gap-3 pt-4 border-t max-sm:*:px-2">
               <Button
                 variant={selectedSalon.is_verified ? 'outline' : 'primary'}
                 onClick={() => {
@@ -862,7 +862,7 @@ const Salons = () => {
               </Button>
               
               <Button
-                variant={selectedSalon.is_active ? 'error' : 'success'}
+                variant={selectedSalon.is_active ? 'danger' : 'success'}
                 onClick={() => {
                   handleToggleActive(selectedSalon);
                   setIsDetailModalOpen(false);

@@ -12,8 +12,8 @@ export const Button = ({ children, variant = 'primary', size = 'md', className =
   };
 
   const sizes = {
-    sm: 'px-3 py-1.5 text-sm',
-    md: 'px-4 py-2 text-base',
+    sm: 'px-3 py-1.5 text-sm max-lg:min-h-9',
+    md: 'px-4 py-2 text-base max-lg:min-h-11',
     lg: 'px-6 py-3 text-lg',
   };
 

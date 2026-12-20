@@ -18,9 +18,9 @@ export const Dashboard = () => {
   // If we have cached data, show it while refetching in background
   if (isLoading && !statsData) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4 lg:space-y-6">
         {/* Skeleton Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-3 lg:gap-4 xl:gap-6">
           {[1, 2, 3, 4].map((i) => (
             <SkeletonStatCard key={i} />
           ))}
@@ -28,7 +28,7 @@ export const Dashboard = () => {
         
         {/* Skeleton Activity Feed */}
         <div className="bg-white rounded-lg shadow">
-          <div className="p-6">
+          <div className="p-3 lg:p-6">
             <div className="h-6 w-48 bg-gray-200 rounded mb-4 animate-pulse"></div>
             <div>
               {[1, 2, 3, 4, 5].map((i) => (
@@ -45,7 +45,7 @@ export const Dashboard = () => {
   const userTrend = userGrowth >= 0 ? 'up' : 'down';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       {/* Background refresh indicator */}
       {isFetching && statsData && (
         <div className="fixed top-16 right-4 z-50 bg-blue-500 text-white px-4 py-2 rounded-lg shadow-lg flex items-center space-x-2 animate-pulse">
@@ -58,7 +58,7 @@ export const Dashboard = () => {
       )}
       
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-3 lg:gap-4 xl:gap-6">
         <StatCard
           title="Pending Requests"
           value={stats.pending_requests || 0}

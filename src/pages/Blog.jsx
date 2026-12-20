@@ -18,6 +18,7 @@ import {
   useDeleteBlogPostMutation,
 } from '../services/api/blogApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
@@ -118,21 +119,23 @@ const Blog = () => {
   const columns = [
     {
       header: 'Title',
+      mobile: 'title',
       accessor: 'title',
       cell: (post) => (
-        <div className="max-w-md">
+        <div className="lg:max-w-md lg:min-w-60 lg:whitespace-normal">
           <Link
             to={`/blog/${post.id}/edit`}
             className="font-medium text-gray-900 hover:text-blue-600 line-clamp-2"
           >
             {post.title}
           </Link>
-          <p className="text-xs text-gray-500 mt-0.5 truncate">/blog/{post.slug}</p>
+          <p className="text-xs text-gray-500 mt-0.5 line-clamp-2 break-all">/blog/{post.slug}</p>
         </div>
       ),
     },
     {
       header: 'Status',
+      mobile: 'corner',
       accessor: 'status',
       cell: (post) => {
         const { label, variant } = describeStatus(post);
@@ -160,14 +163,16 @@ const Blog = () => {
     },
     {
       header: 'Read time',
+      mobile: 'hidden',
       accessor: 'reading_minutes',
       cell: (post) => <span className="text-gray-500">{post.reading_minutes || 1} min</span>,
     },
     {
       header: 'Actions',
+      mobile: 'actions',
       accessor: 'actions',
       cell: (post) => (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-lg:*:min-h-9">
           <Button size="sm" variant="outline" onClick={() => navigate(`/blog/${post.id}/edit`)}>
             Edit
           </Button>
@@ -177,7 +182,7 @@ const Blog = () => {
               href={`${FRONTEND_URL}/blog/${post.slug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg border-2 border-gray-300 text-gray-700 hover:border-gray-400"
+              className="inline-flex items-center justify-center max-lg:flex-1 px-3 py-1.5 text-sm font-medium rounded-lg border-2 border-gray-300 text-gray-700 hover:border-gray-400"
             >
               View
             </a>
@@ -201,28 +206,24 @@ const Blog = () => {
   // RENDER
   // =====================================================
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Blog</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Write and publish articles that bring search traffic to Lubist ({total} post
-            {total !== 1 ? 's' : ''}).
-          </p>
-        </div>
-        <Button variant="primary" onClick={() => navigate('/blog/new')}>
-          + New Post
-        </Button>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Blog"
+        subtitle={`Write and publish articles that bring search traffic to Lubist (${total} post${total !== 1 ? 's' : ''}).`}
+        actions={
+          <Button variant="primary" onClick={() => navigate('/blog/new')}>
+            + New Post
+          </Button>
+        }
+      />
 
       {/* Filters */}
       <Card>
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:items-end">
           <form onSubmit={applySearch} className="flex-1 flex gap-2 items-end">
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <Input
-                label="Search"
+                aria-label="Search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Title, excerpt or focus keyword"
@@ -233,7 +234,7 @@ const Blog = () => {
 
           <div className="w-full sm:w-52">
             <Select
-              label="Status"
+              aria-label="Status"
               value={statusFilter}
               onChange={(e) => changeStatus(e.target.value)}
               options={STATUS_OPTIONS}
@@ -243,16 +244,8 @@ const Blog = () => {
       </Card>
 
       {/* Table */}
-      <Card className={isFetching && !isLoading ? 'opacity-60 transition-opacity' : ''}>
-        <Table
-          columns={columns}
-          data={posts}
-          isLoading={isLoading}
-          pagination={{ currentPage: page, pageSize: PAGE_SIZE, totalCount: total }}
-          onPageChange={setPage}
-        />
-
-        {!isLoading && posts.length === 0 && (
+      <Card flush className={isFetching && !isLoading ? 'opacity-60 transition-opacity' : ''}>
+        {!isLoading && posts.length === 0 ? (
           <div className="py-10 text-center">
             <p className="text-gray-500">
               {search || statusFilter ? 'No posts match these filters.' : 'No posts yet.'}
@@ -263,6 +256,14 @@ const Blog = () => {
               </Button>
             )}
           </div>
+        ) : (
+          <Table
+            columns={columns}
+            data={posts}
+            isLoading={isLoading}
+            pagination={{ currentPage: page, pageSize: PAGE_SIZE, totalCount: total }}
+            onPageChange={setPage}
+          />
         )}
       </Card>
     </div>

@@ -8,6 +8,7 @@ import {
 } from '../services/api/userApi';
 import { salonApi } from '../services/api/salonApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
@@ -342,6 +343,7 @@ export const Users = () => {
   const columns = [
     {
       header: 'Name',
+      mobile: 'title',
       accessorKey: 'full_name',
       cell: (row) => (
         <div>
@@ -380,6 +382,7 @@ export const Users = () => {
     },
     {
       header: 'Actions',
+      mobile: 'actions',
       cell: (row) => (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => handleEdit(row)}>
@@ -410,12 +413,11 @@ export const Users = () => {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Users Management</h1>
-          <p className="mt-1 text-sm text-gray-500">Manage all user accounts</p>
-        </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Users Management"
+        subtitle="Manage all user accounts"
+        actions={
         <button
           onClick={() => {
             setCreateForm({
@@ -429,21 +431,26 @@ export const Users = () => {
             });
             setIsCreateModalOpen(true);
           }}
-          className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+          aria-label="Create Relationship Manager"
+          className="px-4 py-2 max-lg:min-h-11 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
         >
-          Create Relationship Manager
+          <span className="max-sm:hidden">Create Relationship Manager</span>
+          <span className="sm:hidden">Create RM</span>
         </button>
-      </div>
+        }
+      />
 
-      <Card>
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
+      <Card flush>
+        <div className="flex gap-2 mb-3 md:gap-4 lg:mb-6">
           <Input
             placeholder="Search by name or email..."
             value={searchInput}
             onChange={handleSearch}
-            className="md:w-96"
+            className="md:max-w-96"
           />
+          <div className="w-32 shrink-0 md:w-48">
           <Select
+            aria-label="Role"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
             options={[
@@ -453,8 +460,8 @@ export const Users = () => {
                 label
               }))
             ]}
-            className="md:w-48"
           />
+          </div>
         </div>
 
         <Table
@@ -472,7 +479,7 @@ export const Users = () => {
         onClose={() => setIsEditModalOpen(false)}
         title="Edit User"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>
               Cancel
             </Button>
@@ -526,7 +533,7 @@ export const Users = () => {
         }}
         title="Create New Relationship Manager"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => {
               setIsCreateModalOpen(false);
               setCreateForm({ 
@@ -544,7 +551,12 @@ export const Users = () => {
               Cancel
             </Button>
             <Button variant="primary" onClick={handleCreateUser} disabled={isCreating}>
-              {isCreating ? 'Creating...' : 'Create Relationship Manager'}
+              {isCreating ? 'Creating...' : (
+                <>
+                  <span className="max-sm:hidden">Create Relationship Manager</span>
+                  <span className="sm:hidden" aria-hidden="true">Create RM</span>
+                </>
+              )}
             </Button>
           </div>
         }
@@ -611,7 +623,7 @@ export const Users = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-9 text-gray-500 hover:text-gray-700 focus:outline-none"
+                    className="absolute right-1 top-7 p-2 text-gray-500 hover:text-gray-700 focus:outline-none"
                     title={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? (
@@ -634,7 +646,7 @@ export const Users = () => {
                     setShowPassword(true);
                     toast.success('New password generated!');
                   }}
-                  className="text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
+                  className="min-h-9 text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />

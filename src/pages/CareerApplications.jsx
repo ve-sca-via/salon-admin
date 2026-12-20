@@ -4,12 +4,13 @@ import {
   useUpdateCareerApplicationMutation,
   useLazyGetDocumentDownloadUrlQuery 
 } from '../services/api/careerApi';
-import { Card } from '../components/common/Card';
-import { SkeletonCard } from '../components/common/Skeleton';
+import { Card, StatStrip } from '../components/common/Card';
 import { Modal } from '../components/common/Modal';
 import { Button } from '../components/common/Button';
+import { Search } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { Pagination } from '../components/common/Pagination';
+import { Table } from '../components/common/Table';
+import { PageHeader } from '../components/common/PageHeader';
 import { usePagination } from '../hooks/usePagination';
 import { buildTablePagination } from '../utils/pagination';
 
@@ -99,209 +100,109 @@ export const CareerApplications = () => {
     }
   };
 
+  const columns = [
+    {
+      header: 'Applicant',
+      mobile: 'title',
+      cell: (application) => (
+        <div>
+          <div className="font-medium text-gray-900">{application.full_name}</div>
+          <div className="text-sm text-gray-500">{application.email}</div>
+          <div className="text-sm text-gray-500">{application.phone}</div>
+        </div>
+      ),
+    },
+    {
+      header: 'Applied On',
+      cell: (application) => formatDate(application.created_at),
+    },
+    {
+      header: 'Status',
+      cell: (application) => (
+        <span className={`px-2 py-1 inline-flex text-xs font-semibold rounded-full ${STATUS_COLORS[application.status]}`}>
+          {STATUS_OPTIONS.find((s) => s.value === application.status)?.label || application.status}
+        </span>
+      ),
+    },
+    {
+      header: 'Actions',
+      mobile: 'actions',
+      cell: (application) => (
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => handleViewDetails(application)}>
+            View
+          </Button>
+          <Button size="sm" onClick={() => handleUpdateStatus(application)}>
+            Update
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Career Applications</h1>
-        <p className="text-gray-600 mt-1">Manage job applications for RM positions</p>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader title="Career Applications" subtitle="Manage job applications for RM positions" />
 
-      {/* Search */}
-      <div className="relative max-w-xl">
-        <label htmlFor="career-search" className="sr-only">
-          Search applications
-        </label>
-        <svg
-          className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          aria-hidden
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+      {/* Search and filter share one line, also on a phone */}
+      <div className="flex gap-2 lg:gap-4">
+        <div className="relative min-w-0 flex-1 lg:max-w-xl">
+          <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400 pointer-events-none" aria-hidden />
+          <input
+            type="search"
+            aria-label="Search applications"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search name, email, phone or number"
+            className="w-full pl-10 pr-3 py-2.5 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
-        </svg>
-        <input
-          id="career-search"
-          type="search"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search by name, email, phone, or application number..."
-          className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+        </div>
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="w-32 shrink-0 px-2 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent lg:w-56 lg:px-3"
+        >
+          <option value="">All Statuses</option>
+          {STATUS_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <StatStrip
+        isLoading={listLoading}
+        items={[
+          { label: 'Total', value: currentData?.total ?? applications.length },
+          {
+            label: 'Pending',
+            value: applications.filter((item) => item.status === 'pending').length,
+            className: 'text-yellow-600',
+          },
+          {
+            label: 'Shortlisted',
+            value: applications.filter((item) => item.status === 'shortlisted').length,
+            className: 'text-green-600',
+          },
+          {
+            label: 'Hired',
+            value: applications.filter((item) => item.status === 'hired').length,
+            className: 'text-emerald-600',
+          },
+        ]}
+      />
+
+      <Card flush>
+        <Table
+          columns={columns}
+          data={applications}
+          isLoading={listLoading}
+          emptyText={search ? 'No applications match your search' : 'No applications found'}
+          pagination={tablePagination}
+          onPageChange={onPageChange}
         />
-      </div>
-
-      {/* Filter + stats (single row on large screens) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-end">
-        <div className="col-span-2 sm:col-span-1">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Filter by Status
-          </label>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            <option value="">All Statuses</option>
-            {STATUS_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {listLoading ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i}>
-              <div className="animate-pulse space-y-2">
-                <div className="h-4 bg-gray-200 rounded w-24" />
-                <div className="h-8 bg-gray-200 rounded w-12" />
-              </div>
-            </Card>
-          ))
-        ) : (
-          <>
-            <Card>
-              <div className="text-sm text-gray-600">Total Applications</div>
-              <div className="text-2xl font-bold text-gray-900">
-                {currentData?.total ?? applications.length}
-              </div>
-            </Card>
-            <Card>
-              <div className="text-sm text-gray-600">Pending</div>
-              <div className="text-2xl font-bold text-yellow-600">
-                {applications.filter((a) => a.status === 'pending').length}
-              </div>
-            </Card>
-            <Card>
-              <div className="text-sm text-gray-600">Shortlisted</div>
-              <div className="text-2xl font-bold text-green-600">
-                {applications.filter((a) => a.status === 'shortlisted').length}
-              </div>
-            </Card>
-            <Card>
-              <div className="text-sm text-gray-600">Hired</div>
-              <div className="text-2xl font-bold text-emerald-600">
-                {applications.filter((a) => a.status === 'hired').length}
-              </div>
-            </Card>
-          </>
-        )}
-      </div>
-
-      {/* Applications Table */}
-      <Card>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Applicant
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Applied On
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Status
-                </th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {listLoading ? (
-                // Skeleton loading rows
-                Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i}>
-                    <td className="px-6 py-4">
-                      <div className="animate-pulse space-y-2">
-                        <div className="h-4 bg-gray-200 rounded w-32"></div>
-                        <div className="h-3 bg-gray-200 rounded w-40"></div>
-                        <div className="h-3 bg-gray-200 rounded w-28"></div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="animate-pulse space-y-2">
-                        <div className="h-4 bg-gray-200 rounded w-24"></div>
-                        <div className="h-3 bg-gray-200 rounded w-20"></div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="animate-pulse space-y-2">
-                        <div className="h-4 bg-gray-200 rounded w-16"></div>
-                        <div className="h-3 bg-gray-200 rounded w-24"></div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="animate-pulse h-3 bg-gray-200 rounded w-28"></div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="animate-pulse h-6 bg-gray-200 rounded-full w-20"></div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="animate-pulse flex justify-end gap-2">
-                        <div className="h-4 bg-gray-200 rounded w-10"></div>
-                        <div className="h-4 bg-gray-200 rounded w-12"></div>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : applications.length === 0 ? (
-                <tr>
-                  <td colSpan="4" className="px-6 py-12 text-center text-gray-500">
-                    {search ? 'No applications match your search' : 'No applications found'}
-                  </td>
-                </tr>
-              ) : (
-                applications.map((application) => (
-                  <tr key={application.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center">
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">
-                            {application.full_name}
-                          </div>
-                          <div className="text-sm text-gray-500">{application.email}</div>
-                          <div className="text-sm text-gray-500">{application.phone}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {formatDate(application.created_at)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${STATUS_COLORS[application.status]}`}>
-                        {STATUS_OPTIONS.find(s => s.value === application.status)?.label || application.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      <button
-                        onClick={() => handleViewDetails(application)}
-                        className="text-blue-600 hover:text-blue-900 mr-3"
-                      >
-                        View
-                      </button>
-                      <button
-                        onClick={() => handleUpdateStatus(application)}
-                        className="text-green-600 hover:text-green-900"
-                      >
-                        Update
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <Pagination pagination={tablePagination} onPageChange={onPageChange} />
       </Card>
 
       {/* Details Modal */}
@@ -350,18 +251,18 @@ const ApplicationDetailsModal = ({ application, onClose, onDownload }) => {
   const InfoRow = ({ label, value }) => (
     <div>
       <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">{label}</label>
-      <p className="text-gray-900 font-medium mt-1">{value}</p>
+      <p className="text-gray-900 font-medium mt-1 wrap-anywhere">{value}</p>
     </div>
   );
 
   return (
     <Modal isOpen={true} onClose={onClose} title="Application Details" size="lg">
-      <div className="max-h-[70vh] overflow-y-auto space-y-5">
+      <div className="space-y-5">
         {/* Application Header with Number and Status */}
-        <div className="flex items-center justify-between pb-4 border-b border-gray-200">
+        <div className="flex items-center justify-between gap-3 pb-3 sm:pb-4 border-b border-gray-200">
           <div>
             <p className="text-xs text-gray-600">Application #</p>
-            <p className="text-lg font-bold text-gray-900 font-mono">{application.application_number || application.id}</p>
+            <p className="text-base sm:text-lg font-bold text-gray-900 wrap-anywhere font-mono">{application.application_number || application.id}</p>
           </div>
           <div className="text-right">
             <p className="text-xs text-gray-600">Applied on</p>
@@ -372,7 +273,7 @@ const ApplicationDetailsModal = ({ application, onClose, onDownload }) => {
         {/* Personal Information */}
         <div>
           <h4 className="text-sm font-bold text-gray-900 uppercase tracking-wider mb-3">Personal Details</h4>
-          <div className="grid grid-cols-2 gap-4 bg-gray-50 p-3 rounded-lg">
+          <div className="info-grid bg-gray-50 p-3 rounded-lg">
             <InfoRow label="Full Name" value={application.full_name} />
             <InfoRow label="Phone" value={application.phone} />
             <div className="col-span-2">
@@ -509,7 +410,7 @@ const UpdateStatusModal = ({ application, onClose, onUpdate, isLoading }) => {
     <Modal isOpen={true} onClose={onClose} title="Update Application Status" size="md">
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Applicant Info Header */}
-        <div className="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4">
+        <div className="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4 wrap-anywhere">
           <p className="text-sm text-blue-900 font-medium">{application.full_name}</p>
           <p className="text-xs text-blue-700">{application.email}</p>
         </div>
@@ -594,7 +495,7 @@ const UpdateStatusModal = ({ application, onClose, onUpdate, isLoading }) => {
         )}
 
         {/* Action Buttons */}
-        <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
+        <div className="form-actions pt-4 border-t border-gray-200">
           <Button type="button" variant="ghost" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>

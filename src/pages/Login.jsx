@@ -43,27 +43,27 @@ export const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-400 via-orange-500 to-orange-600 relative overflow-hidden">
+    <div className="min-h-dvh flex items-center justify-center py-6 bg-gradient-to-br from-orange-400 via-orange-500 to-orange-600 relative overflow-hidden">
       {/* Decorative background elements */}
-      <div className="absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0 overflow-hidden" data-decorative aria-hidden="true">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-white/10 rounded-full blur-3xl"></div>
         <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-white/10 rounded-full blur-3xl"></div>
       </div>
 
       {/* Login Card */}
-      <div className="relative z-10 bg-white rounded-2xl shadow-2xl p-8 sm:p-12 w-full max-w-md mx-4">
+      <div className="relative z-10 bg-white rounded-2xl shadow-2xl p-6 sm:p-12 w-full max-w-md mx-4">
         {/* Logo Section */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-orange-500 to-orange-600 rounded-xl mb-4 shadow-lg">
+        <div className="text-center mb-6 sm:mb-8">
+          <div className="inline-flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-r from-orange-500 to-orange-600 rounded-xl mb-3 sm:mb-4 shadow-lg">
             <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
             </svg>
           </div>
-          <h1 className="text-3xl font-bold text-gray-900 font-display">Lubist Admin</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 font-display">Lubist Admin</h1>
           <p className="mt-2 text-gray-600">Sign in to access your dashboard</p>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-6">
+        <form onSubmit={handleLogin} className="space-y-5 sm:space-y-6">
           {/* Email Input */}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -158,7 +158,7 @@ export const Login = () => {
         </form>
 
         {/* Footer Note */}
-        <div className="mt-8 pt-6 border-t border-gray-200">
+        <div className="mt-6 pt-4 sm:mt-8 sm:pt-6 border-t border-gray-200">
           <div className="flex items-center justify-center space-x-2 text-sm text-gray-500">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />

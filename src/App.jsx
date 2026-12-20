@@ -147,13 +147,13 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
+      <div className="min-h-screen bg-gray-50 p-3 lg:p-6">
         <div className="max-w-7xl mx-auto space-y-6">
           {/* Skeleton header */}
           <div className="h-16 bg-white rounded-lg shadow animate-pulse"></div>
           
           {/* Skeleton stats grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-3 lg:gap-4 xl:gap-6">
             {[1, 2, 3, 4].map((i) => (
               <SkeletonStatCard key={i} />
             ))}
@@ -167,10 +167,10 @@ function AppContent() {
     <ErrorBoundary fallback="app">
       <Router>
         <Suspense fallback={
-          <div className="min-h-screen bg-gray-50 p-6">
+          <div className="min-h-screen bg-gray-50 p-3 lg:p-6">
             <div className="max-w-7xl mx-auto space-y-6">
               <div className="h-16 bg-white rounded-lg shadow animate-pulse"></div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-3 lg:gap-4 xl:gap-6">
                 {[1, 2, 3, 4].map((i) => (
                   <SkeletonStatCard key={i} />
                 ))}

@@ -7,6 +7,7 @@ import {
   useMarkProductOrderRefundedMutation,
 } from '../services/api/productOrderApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
@@ -187,6 +188,7 @@ export const ProductOrders = () => {
   const columns = [
     {
       header: 'Order #',
+      mobile: 'title',
       cell: (row) => (
         <div className="font-medium text-gray-900">
           {row.order_number}
@@ -195,6 +197,7 @@ export const ProductOrders = () => {
     },
     {
       header: 'Customer',
+      mobile: 'wide',
       cell: (row) => {
         const profile = row.profiles || {};
         const role = profile.user_role || 'customer';
@@ -212,7 +215,7 @@ export const ProductOrders = () => {
         return (
           <div className="flex items-center gap-3">
             <div className="flex-1 min-w-0">
-              <div className="font-medium text-gray-900 truncate">
+              <div className="font-medium text-gray-900 lg:truncate">
                 {profile.full_name || 'N/A'}
               </div>
               <div className="text-sm text-gray-500">
@@ -263,30 +266,25 @@ export const ProductOrders = () => {
     },
     {
       header: 'Actions',
+      mobile: 'actions',
       cell: (row) => (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => handleViewOrder(row)}
-        >
-          View & Update
-        </Button>
+        <div className="flex">
+          <Button size="sm" variant="outline" onClick={() => handleViewOrder(row)}>
+            View & Update
+          </Button>
+        </div>
       ),
     },
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Product Orders</h1>
-          <p className="mt-1 text-sm text-gray-500">View and manage customer product orders</p>
-        </div>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader title="Product Orders" subtitle="View and manage customer product orders" />
 
-      <Card>
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
+      <Card flush>
+        <div className="mb-3 lg:mb-6">
           <Select
+            aria-label="Status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             options={[
@@ -313,7 +311,7 @@ export const ProductOrders = () => {
         title="Order Details"
         size="lg"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => setIsViewModalOpen(false)}>
               Close
             </Button>
@@ -334,11 +332,11 @@ export const ProductOrders = () => {
         }
       >
         {selectedOrder && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-4 lg:space-y-6">
+            <div className="info-grid">
               <div>
                 <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider">Customer Info</h4>
-                <div className="flex items-center gap-2 mt-1">
+                <div className="flex flex-wrap items-center gap-x-2 mt-1">
                   <p className="text-sm font-semibold">{selectedOrder.profiles?.full_name}</p>
                   {selectedOrder.profiles?.user_role && (
                     <Badge
@@ -383,33 +381,33 @@ export const ProductOrders = () => {
                 <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Product</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Qty</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Price</th>
-                      <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Total</th>
+                      <th className="px-2 sm:px-4 py-2 text-left text-xs font-medium text-gray-500">Product</th>
+                      <th className="px-2 sm:px-4 py-2 text-right text-xs font-medium text-gray-500">Qty</th>
+                      <th className="px-2 sm:px-4 py-2 text-right text-xs font-medium text-gray-500">Price</th>
+                      <th className="px-2 sm:px-4 py-2 text-right text-xs font-medium text-gray-500">Total</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {selectedOrder.items?.map((item, index) => (
                       <tr key={index}>
-                        <td className="px-4 py-2 text-sm text-gray-900">{item.product_name}</td>
-                        <td className="px-4 py-2 text-sm text-right text-gray-900">{item.quantity}</td>
-                        <td className="px-4 py-2 text-sm text-right text-gray-900">₹{item.unit_price}</td>
-                        <td className="px-4 py-2 text-sm text-right text-gray-900">₹{item.total_price}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-gray-900 wrap-anywhere">{item.product_name}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">{item.quantity}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">₹{item.unit_price}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">₹{item.total_price}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot className="bg-gray-50">
                     <tr>
-                      <td colSpan="3" className="px-4 py-2 text-right text-sm font-bold">Total Amount</td>
-                      <td className="px-4 py-2 text-right text-sm font-bold">₹{selectedOrder.total_amount}</td>
+                      <td colSpan="3" className="px-2 sm:px-4 py-2 text-right text-sm font-bold">Total Amount</td>
+                      <td className="px-2 sm:px-4 py-2 text-right text-sm font-bold">₹{selectedOrder.total_amount}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
             </div>
 
-            <div className="bg-blue-50 p-4 rounded-lg space-y-4">
+            <div className="bg-blue-50 p-3 sm:p-4 rounded-lg space-y-4">
               {nextStatuses.length > 0 ? (
                 <Select
                   label="Update Order Status"
@@ -473,7 +471,7 @@ export const ProductOrders = () => {
             </div>
 
             {isRefundOwed(selectedOrder) && (
-              <div className="rounded-md border border-red-200 bg-red-50 p-4 space-y-3">
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 sm:p-4 space-y-3 wrap-anywhere">
                 <div>
                   <h4 className="text-sm font-semibold text-red-800">Refund needed: ₹{selectedOrder.total_amount}</h4>
                   <p className="mt-1 text-xs text-red-700">
@@ -506,7 +504,7 @@ export const ProductOrders = () => {
             {events.length > 0 && (
               <div>
                 <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Timeline</h4>
-                <ol className="space-y-2 border-l border-gray-200 pl-4">
+                <ol className="space-y-2 wrap-anywhere border-l border-gray-200 pl-4">
                   {events.map((e) => (
                     <li key={e.id} className="text-sm">
                       <div className="text-gray-900">{describeEvent(e)}</div>

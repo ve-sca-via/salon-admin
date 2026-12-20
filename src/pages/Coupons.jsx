@@ -18,6 +18,7 @@ import {
 } from '../services/api/couponApi';
 import { useGetAllSalonsQuery } from '../services/api/salonApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
@@ -288,13 +289,14 @@ const Coupons = () => {
   const columns = [
     {
       header: 'Code',
+      mobile: 'title',
       cell: (row) => (
         <div className="flex items-center gap-2">
           <span className="font-mono font-semibold text-gray-900">{row.code}</span>
           <button
             type="button"
             onClick={() => handleCopyCode(row.code)}
-            className="text-gray-400 hover:text-orange-600 text-xs"
+            className="max-lg:h-8 max-lg:w-8 shrink-0 text-gray-400 hover:text-orange-600 max-lg:text-base text-xs"
             title="Copy code"
           >
             ⧉
@@ -304,6 +306,7 @@ const Coupons = () => {
     },
     {
       header: 'Title',
+      mobile: 'wide',
       cell: (row) => <span className="text-gray-700">{row.title}</span>,
     },
     {
@@ -317,6 +320,7 @@ const Coupons = () => {
     },
     {
       header: 'Applies to',
+      mobile: 'hidden',
       cell: (row) => (
         <Badge variant="default">
           {{ service: 'Service', convenience_fee: 'Fee', product: 'Product' }[row.applies_to] || row.applies_to}
@@ -329,6 +333,7 @@ const Coupons = () => {
     },
     {
       header: 'First-time',
+      mobile: 'hidden',
       cell: (row) => <span className="text-gray-600">{FIRST_TIME_LABEL[row.first_time_scope] || '—'}</span>,
     },
     {
@@ -345,12 +350,14 @@ const Coupons = () => {
     },
     {
       header: 'Status',
+      mobile: 'corner',
       cell: (row) => (
         <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
       ),
     },
     {
       header: 'Actions',
+      mobile: 'actions',
       cell: (row) => (
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="outline" onClick={() => handleOpenEdit(row)}>Edit</Button>
@@ -370,9 +377,9 @@ const Coupons = () => {
   const isEdit = isEditModalOpen;
 
   const couponFormJSX = (
-    <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+    <div className="space-y-4">
       {/* Code / Title */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 items-end">
         <Input
           label="Code *"
           value={form.code}
@@ -446,7 +453,7 @@ const Coupons = () => {
       />
 
       {/* Discount type + value */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 items-end">
         <Select
           label="Discount type"
           value={form.discount_type}
@@ -469,7 +476,7 @@ const Coupons = () => {
       </div>
 
       {/* Caps */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 items-end">
         <Input
           label="Max discount cap (₹)"
           type="number"
@@ -506,7 +513,7 @@ const Coupons = () => {
       />
 
       {/* Usage limits */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 items-end">
         <Input
           label="Usage limit (total)"
           type="number"
@@ -525,8 +532,8 @@ const Coupons = () => {
         />
       </div>
 
-      {/* Validity */}
-      <div className="grid grid-cols-2 gap-3">
+      {/* Validity: a date with a time needs the full width of a phone */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Input
           label="Valid from"
           type="datetime-local"
@@ -564,34 +571,31 @@ const Coupons = () => {
   // =====================================================
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Coupons</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Manage code-based discounts ({filteredCoupons.length} coupon{filteredCoupons.length !== 1 ? 's' : ''})
-          </p>
-        </div>
-        <Button variant="primary" onClick={() => { resetForm(); setIsCreateModalOpen(true); }}>
-          + Add Coupon
-        </Button>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Coupons"
+        subtitle={`Manage code-based discounts (${filteredCoupons.length} coupon${filteredCoupons.length !== 1 ? 's' : ''})`}
+        actions={
+          <Button variant="primary" onClick={() => { resetForm(); setIsCreateModalOpen(true); }}>
+            + Add Coupon
+          </Button>
+        }
+      />
 
       {/* Filters */}
       <Card>
-        <div className="flex flex-col sm:flex-row gap-3 p-4">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3 lg:p-4">
           <input
             type="text"
             placeholder="Search by code or title..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
+            className="max-sm:col-span-2 min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
           />
           <select
             value={scopeFilter}
             onChange={(e) => setScopeFilter(e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
+            className="min-w-0 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
           >
             <option value="">All Scopes</option>
             <option value="platform">Platform</option>
@@ -600,7 +604,7 @@ const Coupons = () => {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
+            className="min-w-0 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
           >
             <option value="">All Statuses</option>
             <option value="active">Active</option>
@@ -610,7 +614,7 @@ const Coupons = () => {
       </Card>
 
       {/* Table */}
-      <Card>
+      <Card flush>
         <Table columns={columns} data={filteredCoupons} isLoading={isLoading} />
       </Card>
 
@@ -621,7 +625,7 @@ const Coupons = () => {
         title="Add New Coupon"
         size="lg"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => { setIsCreateModalOpen(false); resetForm(); }}>Cancel</Button>
             <Button variant="primary" onClick={handleCreate} disabled={!isFormValid || isCreating}>
               {isCreating ? 'Creating...' : 'Create Coupon'}
@@ -639,7 +643,7 @@ const Coupons = () => {
         title={`Edit: ${selectedCoupon?.code || 'Coupon'}`}
         size="lg"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => { setIsEditModalOpen(false); resetForm(); }}>Cancel</Button>
             <Button variant="primary" onClick={handleUpdate} disabled={!isFormValid || isUpdating}>
               {isUpdating ? 'Saving...' : 'Save Changes'}

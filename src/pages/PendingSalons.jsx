@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Table } from '../components/common/Table';
 import { Modal } from '../components/common/Modal';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { StatusBadge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
@@ -169,10 +170,11 @@ export const PendingSalons = () => {
   const columns = [
     {
       header: 'Salon Details',
+      mobile: 'title',
       accessorKey: 'business_name',
       cell: (row) => (
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2">
             <div className="font-medium text-gray-900">{row.business_name}</div>
             {row.request_type === 'regular_buyer' && (
               <span className="px-2 py-0.5 text-[10px] bg-blue-100 text-blue-700 rounded-full font-bold uppercase tracking-wider">
@@ -200,7 +202,7 @@ export const PendingSalons = () => {
               href={`https://www.google.com/maps?q=${row.latitude},${row.longitude}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-blue-600 hover:underline"
+              className="inline-block text-xs text-blue-600 hover:underline max-lg:py-2"
             >
               📍 Map
             </a>
@@ -210,6 +212,7 @@ export const PendingSalons = () => {
     },
     {
       header: 'Business Info',
+      mobile: 'hidden',
       accessorKey: 'gst_number',
       cell: (row) => (
         <div className="text-sm">
@@ -239,11 +242,12 @@ export const PendingSalons = () => {
     },
     {
       header: 'Actions',
+      mobile: 'inline',
       accessorKey: 'id',
       cell: (row) => (
         <div className="flex gap-2">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => openReviewModal(row)}
           >
@@ -255,7 +259,7 @@ export const PendingSalons = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 lg:space-y-6">
       {/* Background refresh indicator - shows mini spinner while refreshing cached data */}
       {isFetching && pendingData && (
         <div className="fixed top-16 right-4 z-50 bg-blue-500 text-white px-4 py-2 rounded-lg shadow-lg flex items-center space-x-2 animate-pulse">
@@ -267,14 +271,14 @@ export const PendingSalons = () => {
         </div>
       )}
       
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Pending Salon Submissions</h1>
-        <p className="text-gray-600 mt-1">Review and approve salon submissions from relationship managers</p>
-      </div>
+      <PageHeader
+        title="Pending Salon Submissions"
+        subtitle="Review and approve salon submissions from relationship managers"
+      />
 
-      <Card>
+      <Card flush>
         {pendingRequests.length === 0 ? (
-          <div className="text-center py-12">
+          <div className="text-center py-8 lg:py-12">
             <div className="text-gray-400 text-5xl mb-4">✓</div>
             <h3 className="text-lg font-semibold text-gray-900 mb-2">All caught up!</h3>
             <p className="text-gray-600">No pending salon submissions at the moment</p>
@@ -298,11 +302,11 @@ export const PendingSalons = () => {
         size="xl"
       >
         {selectedRequest && (
-          <div className="space-y-6">
+          <div className="space-y-4 lg:space-y-6">
             {/* Basic Information */}
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Basic Information</h3>
-              <div className="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Basic Information</h3>
+              <div className="info-grid bg-gray-50 p-3 sm:p-4 rounded-lg">
                 <div>
                   <p className="text-sm text-gray-600">Business Name</p>
                   <p className="font-medium">{selectedRequest.business_name}</p>
@@ -352,13 +356,13 @@ export const PendingSalons = () => {
                 {selectedRequest.latitude && selectedRequest.longitude && (
                   <div className="col-span-2">
                     <p className="text-sm text-gray-600">Coordinates</p>
-                    <p className="font-medium text-xs flex items-center gap-2">
+                    <p className="font-medium text-xs flex flex-wrap items-center gap-x-2">
                       <span>📍 {selectedRequest.latitude.toFixed(6)}, {selectedRequest.longitude.toFixed(6)}</span>
                       <a 
                         href={`https://www.google.com/maps?q=${selectedRequest.latitude},${selectedRequest.longitude}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-600 hover:underline"
+                        className="py-2 text-blue-600 hover:underline"
                       >
                         View on Map →
                       </a>
@@ -375,8 +379,8 @@ export const PendingSalons = () => {
             {/* Legal & Compliance */}
             {(selectedRequest.gst_number || selectedRequest.pan_number || selectedRequest.business_license || selectedRequest.registration_certificate) && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">Legal & Compliance</h3>
-                <div className="grid grid-cols-2 gap-4 bg-green-50 p-4 rounded-lg">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Legal & Compliance</h3>
+                <div className="info-grid bg-green-50 p-3 sm:p-4 rounded-lg">
                   {selectedRequest.gst_number && (
                     <div>
                       <p className="text-sm text-gray-600">GST Number</p>
@@ -408,15 +412,15 @@ export const PendingSalons = () => {
 
             {/* Agreement Document - Highlighted Section */}
             {selectedRequest.registration_certificate && (
-              <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-6 rounded-xl border-2 border-indigo-300 shadow-md">
-                <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-3 sm:p-6 rounded-xl border-2 border-indigo-300 shadow-md">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4 flex items-center gap-2">
                   <span className="bg-indigo-600 text-white w-8 h-8 rounded-full flex items-center justify-center text-lg">📄</span>
                   Agreement Document
                 </h3>
-                <div className="bg-white p-5 rounded-lg shadow-sm border border-indigo-200">
-                  <div className="flex items-center justify-between flex-wrap gap-4">
-                    <div className="flex items-center gap-4">
-                      <div className="bg-indigo-100 p-3 rounded-xl">
+                <div className="bg-white p-3 sm:p-5 rounded-lg shadow-sm border border-indigo-200">
+                  <div className="flex items-center justify-between flex-wrap gap-3 sm:gap-4">
+                    <div className="flex items-center gap-3 sm:gap-4">
+                      <div className="bg-indigo-100 p-3 rounded-xl max-sm:hidden">
                         <svg className="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
@@ -436,7 +440,7 @@ export const PendingSalons = () => {
                           console.error('Failed to get signed URL:', error);
                         }
                       }}
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 sm:px-6 py-3 max-sm:w-full max-sm:justify-center bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg cursor-pointer"
                     >
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -452,9 +456,9 @@ export const PendingSalons = () => {
             {/* Business Hours & Schedule */}
             {selectedRequest.documents?.business_hours && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">📅 Business Hours</h3>
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-200">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📅 Business Hours</h3>
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-3 sm:p-4 rounded-lg border border-blue-200">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
                     {Object.entries(selectedRequest.documents.business_hours)
                       .filter(([day, hours]) => hours && hours !== 'Closed')
                       .map(([day, hours]) => (
@@ -490,8 +494,8 @@ export const PendingSalons = () => {
               
               return (
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-3">🛠️ Facilities</h3>
-                  <div className="bg-teal-50 p-4 rounded-lg border border-teal-200">
+                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">🛠️ Facilities</h3>
+                  <div className="bg-teal-50 p-3 sm:p-4 rounded-lg border border-teal-200">
                     <div className="flex flex-wrap gap-2 text-sm">
                       {activeFacilities.map(([key]) => {
                         const label = key.replace('facility_', '').split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -509,11 +513,11 @@ export const PendingSalons = () => {
 
             {/* Contact & Submission Status */}
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">📋 Additional Details</h3>
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📋 Additional Details</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Contact Information */}
                 {(selectedRequest.documents?.email || selectedRequest.documents?.phone) && (
-                  <div className="bg-gradient-to-br from-green-50 to-emerald-50 p-4 rounded-lg border border-green-200">
+                  <div className="bg-gradient-to-br from-green-50 to-emerald-50 p-3 sm:p-4 rounded-lg border border-green-200">
                     <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
                       <span>📞</span> Alternative Contact
                     </h4>
@@ -558,11 +562,11 @@ export const PendingSalons = () => {
                         return true;
                       })
                       .map(([key, value]) => (
-                        <div key={key} className="bg-gradient-to-br from-gray-50 to-slate-50 p-4 rounded-lg border border-gray-200">
+                        <div key={key} className="bg-gradient-to-br from-gray-50 to-slate-50 p-3 sm:p-4 rounded-lg border border-gray-200">
                           <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
                             <span>📝</span> {key.replace(/_/g, ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
                           </h4>
-                          <div className="bg-white p-4 rounded-lg border border-gray-200">
+                          <div className="bg-white p-3 sm:p-4 rounded-lg border border-gray-200">
                             {typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://')) ? (
                               <a 
                                 href={value} 
@@ -607,8 +611,8 @@ export const PendingSalons = () => {
               
               return allImages.length > 0 ? (
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-3">📸 Photos</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📸 Photos</h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
                     {allImages.map((image, idx) => (
                       <ImageViewer key={idx} images={allImages.map(img => img.url)} initialIndex={idx}>
                         <div className="relative group rounded-lg cursor-pointer bg-gray-50 border-2 border-gray-200 hover:border-purple-400 transition-all overflow-hidden">
@@ -622,7 +626,7 @@ export const PendingSalons = () => {
                               loading="eager"
                             />
                           </div>
-                          <div className="absolute inset-0 bg-transparent group-hover:bg-black group-hover:bg-opacity-40 transition-all flex items-center justify-center pointer-events-none">
+                          <div className="absolute inset-0 bg-transparent group-hover:bg-black/40 transition-all flex items-center justify-center pointer-events-none">
                             <div className="opacity-0 group-hover:opacity-100 transition-opacity">
                               <div className="bg-white rounded-full p-2 shadow-lg">
                                 <svg className="w-5 h-5 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -645,10 +649,10 @@ export const PendingSalons = () => {
             {/* Services Offered */}
             {selectedRequest.services_offered && Object.keys(selectedRequest.services_offered).length > 0 && (
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-3">
+                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">
                   Services Offered
                 </h3>
-                <div className="bg-purple-50 p-4 rounded-lg">
+                <div className="bg-purple-50 p-2 sm:p-4 rounded-lg">
                   {typeof selectedRequest.services_offered === 'object' && (
                     <div className="space-y-3">
                       {Object.entries(selectedRequest.services_offered).map(([category, services]) => (
@@ -656,9 +660,9 @@ export const PendingSalons = () => {
                           <h4 className="font-semibold text-purple-900 mb-2 capitalize">{category.replace(/_/g, ' ')}</h4>
                           <div className="space-y-2">
                             {Array.isArray(services) && services.map((service, idx) => (
-                              <div key={idx} className="flex justify-between items-center">
-                                <div>
-                                  <div className="flex items-center gap-2">
+                              <div key={idx} className="flex justify-between items-center gap-3">
+                                <div className="min-w-0 wrap-anywhere">
+                                  <div className="flex flex-wrap items-center gap-x-2">
                                     <span className="font-medium text-gray-900">{typeof service === 'object' ? service.name : service}</span>
                                     {typeof service === 'object' && service.gender_category && service.gender_category !== 'both' && (
                                       <span className={`px-2 py-0.5 text-[10px] rounded-full uppercase tracking-wider font-semibold ${
@@ -673,7 +677,7 @@ export const PendingSalons = () => {
                                   )}
                                 </div>
                                 {typeof service === 'object' && (
-                                  <div className="text-right">
+                                  <div className="shrink-0 text-right">
                                     {service.price && (
                                       <p className="font-semibold text-purple-600">₹{service.price}</p>
                                     )}
@@ -694,9 +698,9 @@ export const PendingSalons = () => {
             )}
 
             {/* RM Information */}
-            <div className="bg-blue-50 p-4 rounded-lg">
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Submitted By</h3>
-              <div className="grid grid-cols-2 gap-4">
+            <div className="bg-blue-50 p-3 sm:p-4 rounded-lg">
+              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Submitted By</h3>
+              <div className="info-grid">
                 <div>
                   <p className="text-sm text-gray-600">Relationship Manager</p>
                   <p className="font-medium text-gray-900">{selectedRequest.rm_profile?.profiles?.full_name || 'Unknown RM'}</p>
@@ -766,11 +770,12 @@ export const PendingSalons = () => {
             </div>
 
             {/* Action Buttons */}
-            <div className="flex justify-end gap-3 pt-4 border-t">
+            <div className="form-actions pt-4 border-t">
               <Button
                 variant="outline"
                 onClick={() => setIsReviewModalOpen(false)}
                 disabled={processing}
+                className="max-sm:hidden"
               >
                 Cancel
               </Button>
@@ -821,7 +826,7 @@ export const PendingSalons = () => {
               placeholder="Explain why this submission is being rejected..."
             />
           </div>
-          <div className="flex justify-end gap-3 pt-4 border-t">
+          <div className="form-actions pt-4 border-t">
             <Button
               variant="outline"
               onClick={() => {

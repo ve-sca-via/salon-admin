@@ -17,6 +17,7 @@ import { toast } from 'react-toastify';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Input } from '../components/common/FormElements';
 import { Modal } from '../components/common/Modal';
 import { Pagination } from '../components/common/Pagination';
@@ -210,24 +211,21 @@ const Notifications = () => {
   const editable = (c) => c.status === 'draft' || c.status === 'scheduled';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Notifications</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Send messages to customer-app users. Everyone picked gets it in their in-app inbox; people with
-            notifications on also get a push.
-          </p>
-        </div>
-        <Button onClick={() => setEditor({ open: true, campaign: null, seed: null })}>+ New notification</Button>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Notifications"
+        subtitle="Send messages to customer-app users. Everyone picked gets it in their in-app inbox; people with notifications on also get a push."
+        actions={
+          <Button onClick={() => setEditor({ open: true, campaign: null, seed: null })}>+ New notification</Button>
+        }
+      />
 
-      <div className="flex flex-wrap gap-2" role="tablist">
+      <div className="chip-row" data-scroll-x role="tablist">
         {FILTERS.map((f) => (
           <button
             key={f.value || 'all'}
             aria-selected={status === f.value}
-            className={`rounded-full px-3 py-1 text-sm ${
+            className={`rounded-full px-3 py-1 max-lg:min-h-9 text-sm ${
               status === f.value ? 'bg-orange-500 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
             }`}
             onClick={() => {
@@ -262,11 +260,11 @@ const Notifications = () => {
             {campaigns.map((c) => {
               const s = STATUS[c.status] || { label: c.status, variant: 'default' };
               return (
-                <li key={c.id} className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start" data-testid="campaign-row">
+                <li key={c.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 lg:flex-row lg:items-start lg:p-4" data-testid="campaign-row">
                   {c.image_url ? (
-                    <img alt="" className="h-14 w-14 flex-shrink-0 rounded-lg border object-cover" src={c.image_url} />
+                    <img alt="" className="h-14 w-14 flex-shrink-0 rounded-lg max-lg:hidden border object-cover" src={c.image_url} />
                   ) : null}
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 wrap-anywhere">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-gray-900">{personalise(c.title)}</span>
                       <Badge size="sm" variant={s.variant}>
@@ -288,7 +286,7 @@ const Notifications = () => {
                     ) : null}
                     <Stats campaign={c} />
                   </div>
-                  <div className="flex flex-wrap justify-end gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 max-lg:*:grow max-lg:*:basis-[30%] max-lg:*:whitespace-nowrap lg:justify-end">
                     {editable(c) ? (
                       <Button onClick={() => setEditor({ open: true, campaign: c, seed: null })} size="sm" variant="outline">
                         Edit
@@ -358,7 +356,7 @@ const Notifications = () => {
       {/* ---- Send now: confirm with the audience count ---- */}
       <Modal
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button disabled={isSending} onClick={() => setConfirming(null)} variant="outline">
               Cancel
             </Button>
@@ -395,7 +393,7 @@ const Notifications = () => {
       {/* ---- Schedule ---- */}
       <Modal
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button disabled={isScheduling} onClick={() => setScheduling(null)} variant="outline">
               Cancel
             </Button>
@@ -430,7 +428,7 @@ const Notifications = () => {
       {/* ---- Test send ---- */}
       <Modal
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button disabled={isTesting} onClick={() => setTesting(null)} variant="outline">
               Cancel
             </Button>

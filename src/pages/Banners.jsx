@@ -19,6 +19,7 @@ import {
   useUploadBannerImageMutation,
 } from '../services/api/bannerApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/FormElements';
 import { Modal } from '../components/common/Modal';
@@ -199,18 +200,12 @@ const Banners = () => {
   // RENDER
   // =====================================================
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Home Banners</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Manage the app home-screen carousel ({banners.length} banner{banners.length !== 1 ? 's' : ''}).
-            Order here is the order shown in the app.
-          </p>
-        </div>
-        <Button variant="primary" onClick={openCreate}>+ Add Banner</Button>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Home Banners"
+        subtitle={`Manage the app home-screen carousel (${banners.length} banner${banners.length !== 1 ? 's' : ''}). Order here is the order shown in the app.`}
+        actions={<Button variant="primary" onClick={openCreate}>+ Add Banner</Button>}
+      />
 
       {/* List */}
       <Card>
@@ -224,14 +219,14 @@ const Banners = () => {
         ) : (
           <ul className="divide-y divide-gray-100">
             {banners.map((banner, index) => (
-              <li key={banner.id} className="flex items-center gap-4 p-4">
+              <li key={banner.id} className="flex items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0 max-lg:flex-wrap lg:gap-4 lg:p-4">
                 {/* Order controls */}
                 <div className="flex flex-col gap-1">
                   <button
                     type="button"
                     onClick={() => move(index, -1)}
                     disabled={index === 0 || isReordering}
-                    className="w-7 h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                    className="w-9 h-9 lg:w-7 lg:h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
                     title="Move up"
                   >
                     ▲
@@ -240,7 +235,7 @@ const Banners = () => {
                     type="button"
                     onClick={() => move(index, 1)}
                     disabled={index === banners.length - 1 || isReordering}
-                    className="w-7 h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                    className="w-9 h-9 lg:w-7 lg:h-7 flex items-center justify-center rounded border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
                     title="Move down"
                   >
                     ▼
@@ -248,10 +243,10 @@ const Banners = () => {
                 </div>
 
                 {/* Position */}
-                <span className="text-xs font-semibold text-gray-400 w-5 text-center">{index + 1}</span>
+                <span className="text-xs font-semibold text-gray-400 w-5 text-center max-lg:hidden">{index + 1}</span>
 
                 {/* Thumbnail */}
-                <div className="w-32 h-16 rounded-lg border overflow-hidden flex-shrink-0 bg-gray-50">
+                <div className="w-24 h-16 lg:w-32 rounded-lg border overflow-hidden flex-shrink-0 bg-gray-50">
                   {banner.image_url ? (
                     <img src={banner.image_url} alt={banner.title || 'Banner'} className="w-full h-full object-cover" />
                   ) : (
@@ -261,7 +256,7 @@ const Banners = () => {
 
                 {/* Meta */}
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium text-gray-900 truncate">{banner.title || <span className="text-gray-400 italic">Untitled</span>}</div>
+                  <div className="font-medium text-gray-900 line-clamp-2 lg:truncate">{banner.title || <span className="text-gray-400 italic">Untitled</span>}</div>
                   {banner.link_url && (
                     <div className="text-xs text-blue-600 truncate mt-0.5" title={banner.link_url}>{banner.link_url}</div>
                   )}
@@ -271,7 +266,7 @@ const Banners = () => {
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap gap-1.5 justify-end">
+                <div className="flex gap-1.5 justify-end max-lg:w-full max-lg:*:flex-1 lg:flex-wrap">
                   <Button size="sm" variant="outline" onClick={() => openEdit(banner)}>Edit</Button>
                   <Button size="sm" variant={banner.is_active ? 'warning' : 'success'} onClick={() => handleToggleActive(banner)}>
                     {banner.is_active ? 'Deactivate' : 'Activate'}
@@ -291,7 +286,7 @@ const Banners = () => {
         title={selected ? 'Edit Banner' : 'Add New Banner'}
         size="md"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" disabled={isUploading} onClick={closeModal}>Cancel</Button>
             <Button variant="primary" onClick={handleSave} disabled={!isFormValid || isCreating || isUpdating || isUploading}>
               {isUploading ? 'Uploading…' : (isCreating || isUpdating) ? 'Saving…' : selected ? 'Save Changes' : 'Create Banner'}
@@ -321,7 +316,7 @@ const Banners = () => {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
-              className="inline-flex items-center gap-2 px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-600 hover:border-orange-400 hover:text-orange-600 transition-colors disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-2 px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-600 hover:border-orange-400 hover:text-orange-600 transition-colors disabled:opacity-50"
             >
               {previewSrc ? 'Change image' : 'Select image'}
             </button>

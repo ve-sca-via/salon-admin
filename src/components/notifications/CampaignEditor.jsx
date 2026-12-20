@@ -84,7 +84,7 @@ function TokenButtons({ onInsert }) {
       {['{first_name}', '{city}'].map((token) => (
         <button
           key={token}
-          className="rounded border border-gray-200 px-1.5 py-0.5 font-mono text-xs text-gray-600 hover:border-orange-400 hover:text-orange-600"
+          className="rounded border border-gray-200 px-1.5 py-0.5 max-lg:min-h-8 max-lg:px-2 font-mono text-xs text-gray-600 hover:border-orange-400 hover:text-orange-600"
           onClick={() => onInsert(token)}
           type="button"
         >
@@ -209,10 +209,10 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
     <Modal
       footer={
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-gray-500">
+          <span className="text-xs text-gray-500 max-sm:hidden">
             {campaign?.status === 'scheduled' ? 'Still scheduled after saving.' : 'Saved as a draft. Send or schedule it from the list.'}
           </span>
-          <div className="flex gap-2">
+          <div className="form-actions max-sm:w-full">
             <Button disabled={busy} onClick={onClose} variant="outline">
               Cancel
             </Button>
@@ -227,8 +227,8 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
       size="xl"
       title={campaign ? 'Edit notification' : 'New notification'}
     >
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-5 lg:gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0 space-y-5 lg:space-y-6">
           {/* ---- Message ---- */}
           <section className="space-y-3">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Message</h3>

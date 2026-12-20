@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useGetAllAppointmentsQuery } from '../services/api/appointmentApi';
 import { Card } from '../components/common/Card';
+import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
@@ -42,6 +43,7 @@ export const Appointments = () => {
   const columns = [
     {
       header: 'Customer',
+      mobile: 'title',
       cell: (row) => {
         const customerName = row.profiles?.full_name || row.customer_name || 'Unknown Customer';
         const customerEmail = row.profiles?.email || row.customer_email || '';
@@ -118,10 +120,12 @@ export const Appointments = () => {
     },
     {
       header: 'Status',
+      mobile: 'corner',
       cell: (row) => <StatusBadge status={row.status} />,
     },
     {
       header: 'Actions',
+      mobile: 'inline',
       cell: (row) => (
         <Button size="sm" variant="outline" onClick={() => handleView(row)}>
           View
@@ -139,43 +143,45 @@ export const Appointments = () => {
   })();
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Appointments</h1>
-          <p className="mt-1 text-sm text-gray-500">Manage all appointments</p>
-        </div>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader title="Appointments" subtitle="Manage all appointments" />
 
-      <Card>
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
-          <Select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            options={[
-              { value: '', label: 'All Statuses' },
-              { value: APPOINTMENT_STATUS.PENDING, label: 'Pending' },
-              { value: APPOINTMENT_STATUS.CONFIRMED, label: 'Confirmed' },
-              { value: APPOINTMENT_STATUS.COMPLETED, label: 'Completed' },
-              { value: APPOINTMENT_STATUS.CANCELLED, label: 'Cancelled' },
-              { value: APPOINTMENT_STATUS.NO_SHOW, label: 'No Show' },
-            ]}
-            className="md:w-48"
-          />
-          <Input
-            type="date"
-            placeholder="From Date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="md:w-48"
-          />
-          <Input
-            type="date"
-            placeholder="To Date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="md:w-48"
-          />
+      <Card flush>
+        <div className="grid grid-cols-2 gap-2 mb-3 md:flex md:gap-4 lg:mb-6">
+          <div className="max-md:col-span-2 md:w-48">
+            <Select
+              aria-label="Status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={[
+                { value: '', label: 'All Statuses' },
+                { value: APPOINTMENT_STATUS.PENDING, label: 'Pending' },
+                { value: APPOINTMENT_STATUS.CONFIRMED, label: 'Confirmed' },
+                { value: APPOINTMENT_STATUS.COMPLETED, label: 'Completed' },
+                { value: APPOINTMENT_STATUS.CANCELLED, label: 'Cancelled' },
+                { value: APPOINTMENT_STATUS.NO_SHOW, label: 'No Show' },
+              ]}
+            />
+          </div>
+          {/* iPhones show an empty date field as a blank box, so it needs a visible label there. */}
+          <div className="min-w-0 md:w-48">
+            <span className="mb-0.5 block text-xs text-gray-500 md:hidden">From</span>
+            <Input
+              type="date"
+              aria-label="From date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </div>
+          <div className="min-w-0 md:w-48">
+            <span className="mb-0.5 block text-xs text-gray-500 md:hidden">To</span>
+            <Input
+              type="date"
+              aria-label="To date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </div>
         </div>
 
         <Table
@@ -192,14 +198,14 @@ export const Appointments = () => {
         onClose={() => setIsViewModalOpen(false)}
         title="Appointment Details"
         footer={
-          <div className="flex justify-end">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => setIsViewModalOpen(false)}>
               Close
             </Button>
           </div>
         }
       >
-        <div className="bg-gray-50 p-4 rounded-lg">
+        <div className="bg-gray-50 p-3 sm:p-4 rounded-lg wrap-anywhere">
           <div className="text-sm text-gray-600 space-y-2">
             <p>
               <strong>Customer:</strong>{' '}
@@ -246,7 +252,7 @@ export const Appointments = () => {
                   )}
                   {hasCoupon && discount > 0 && (
                     <>
-                      <p className="flex justify-between">
+                      <p className="flex justify-between gap-3">
                         <span>Service total</span>
                         <span className="line-through text-gray-400">₹{subtotal.toFixed(2)}</span>
                       </p>
@@ -256,13 +262,13 @@ export const Appointments = () => {
                       </p>
                     </>
                   )}
-                  <p className="flex justify-between">
+                  <p className="flex justify-between gap-3">
                     <span>Service amount (at salon)</span>
                     <span>₹{Number(a.service_price || 0).toFixed(2)}</span>
                   </p>
                   {hasCoupon && feeDiscount > 0 ? (
                     <>
-                      <p className="flex justify-between">
+                      <p className="flex justify-between gap-3">
                         <span>Convenience fee</span>
                         <span className="line-through text-gray-400">₹{feeBefore.toFixed(2)}</span>
                       </p>
@@ -272,7 +278,7 @@ export const Appointments = () => {
                       </p>
                     </>
                   ) : (
-                    <p className="flex justify-between">
+                    <p className="flex justify-between gap-3">
                       <span>Convenience fee (online)</span>
                       <span>₹{Number(a.convenience_fee || 0).toFixed(2)}</span>
                     </p>

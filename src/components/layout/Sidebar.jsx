@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { 
   useGetPendingSalonsQuery,
   salonApi 
@@ -19,8 +21,30 @@ import { notificationApi } from '../../services/api/notificationApi';
 import { useDispatch } from 'react-redux';
 import { useFeatures } from '../../hooks/useFeatures';
 
-export const Sidebar = () => {
+/** Fixed column from lg up. Below that, a drawer controlled by MainLayout. */
+export const Sidebar = ({ isOpen = false, onClose }) => {
   const location = useLocation();
+  const closeRef = useRef(null);
+
+  // While the drawer is open: lock the page behind it, and let Escape close it.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const opener = document.activeElement;
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleEscape);
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      document.body.style.overflow = 'unset';
+      opener?.focus?.();
+    };
+  }, [isOpen, onClose]);
+
   const dispatch = useDispatch();
   
   // Use RTK Query to fetch pending salons
@@ -115,7 +139,7 @@ export const Sidebar = () => {
       ),
       label: 'Pending Salons',
       badge: pendingCount,
-      badgeColor: 'bg-accent-orange',
+      badgeColor: 'bg-[#f89c02]',
     },
     {
       path: '/salons',
@@ -272,20 +296,40 @@ export const Sidebar = () => {
   });
 
   return (
-    <div className="flex flex-col w-64 bg-white h-screen border-r border-gray-200 shadow-sm">
+    <>
+    {isOpen && (
+      <div className="fixed inset-0 z-40 bg-gray-900/50 lg:hidden" onClick={onClose} aria-hidden="true" />
+    )}
+    <div
+      id="admin-sidebar"
+      className={`flex w-64 flex-col border-r border-gray-200 bg-white shadow-sm max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:w-72 max-lg:max-w-[85vw] max-lg:transition-[translate,visibility] max-lg:duration-200 motion-reduce:transition-none lg:h-screen lg:shrink-0 ${
+        isOpen ? '' : 'max-lg:invisible max-lg:-translate-x-full'
+      }`}
+    >
       {/* Logo */}
-      <div className="flex items-center justify-center h-16 border-b border-gray-200 bg-gradient-to-r from-orange-500 to-orange-600">
+      <div className="relative flex h-14 shrink-0 items-center justify-center border-b border-gray-200 bg-gradient-to-r from-orange-500 to-orange-600 lg:h-16">
         <h1 className="text-xl font-display font-bold text-white">Lubist</h1>
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          aria-label="Close menu"
+          className="absolute right-2 rounded-lg p-2.5 text-white hover:bg-white/15 lg:hidden"
+        >
+          <X className="h-6 w-6" />
+        </button>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto overscroll-contain lg:py-4">
         {visibleItems.map((item) => (
           <Link
             key={item.path}
             to={item.path}
             onMouseEnter={() => handlePrefetch(item.path)}
             onFocus={() => handlePrefetch(item.path)}
+            onClick={onClose}
+            aria-current={isActive(item.path) ? 'page' : undefined}
             className={`flex items-center justify-between px-4 py-3 text-sm font-medium rounded-lg transition-all ${
               isActive(item.path)
                 ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-md'
@@ -324,11 +368,12 @@ export const Sidebar = () => {
       </nav>
 
       {/* Footer */}
-      <div className="p-4 border-t border-gray-200">
+      <div className="p-4 border-t border-gray-200 max-lg:hidden">
         <div className="text-xs text-gray-500 text-center font-body">
           © 2025 Lubist Admin
         </div>
       </div>
     </div>
+    </>
   );
 };

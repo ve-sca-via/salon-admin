@@ -33,13 +33,13 @@ const SkeletonBase = ({ className = '', style = {} }) => {
  */
 export const SkeletonStatCard = () => {
   return (
-    <div className="bg-white rounded-lg shadow p-6 animate-pulse">
-      <div className="flex items-center justify-between mb-3">
-        <SkeletonBase className="h-4 w-32 rounded" />
-        <SkeletonBase className="h-8 w-8 rounded-full" />
+    <div className="bg-white rounded-lg shadow p-2.5 lg:p-6 animate-pulse">
+      <div className="flex items-center justify-between gap-2 mb-2 lg:mb-3">
+        <SkeletonBase className="h-4 w-full max-w-32 rounded" />
+        <SkeletonBase className="h-8 w-8 shrink-0 rounded-full max-lg:hidden" />
       </div>
-      <SkeletonBase className="h-8 w-20 rounded mb-2" />
-      <SkeletonBase className="h-3 w-40 rounded" />
+      <SkeletonBase className="h-5 w-3/4 rounded lg:mb-2 lg:h-8 lg:w-20" />
+      <SkeletonBase className="h-3 w-40 rounded max-lg:hidden" />
     </div>
   );
 };
@@ -64,7 +64,18 @@ export const SkeletonTableRow = ({ columns = 4 }) => {
  */
 export const SkeletonTable = ({ rows = 5, columns = 4 }) => {
   return (
-    <div className="bg-white rounded-lg shadow overflow-hidden">
+    <>
+    {/* Cards below lg, like the real Table */}
+    <div className="grid gap-3 md:grid-cols-2 lg:hidden">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="space-y-3 rounded-xl border border-gray-200 bg-white p-3 animate-pulse">
+          <SkeletonBase className="h-5 w-2/3 rounded" />
+          <SkeletonBase className="h-4 w-full rounded" />
+          <SkeletonBase className="h-4 w-1/2 rounded" />
+        </div>
+      ))}
+    </div>
+    <div className="bg-white rounded-lg shadow overflow-hidden max-lg:hidden">
       <table className="min-w-full divide-y divide-gray-200">
         <thead className="bg-gray-50">
           <tr>
@@ -82,6 +93,7 @@ export const SkeletonTable = ({ rows = 5, columns = 4 }) => {
         </tbody>
       </table>
     </div>
+    </>
   );
 };
 

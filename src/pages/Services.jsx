@@ -1,4 +1,4 @@
-import { useState, useRef, Fragment } from 'react';
+import { useState, useRef } from 'react';
 import {
   useGetAllServiceCategoriesQuery,
   useCreateServiceCategoryMutation,
@@ -17,8 +17,7 @@ import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input, Textarea } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
-import { Pagination } from '../components/common/Pagination';
-import { SkeletonTable } from '../components/common/Skeleton';
+import { PageHeader } from '../components/common/PageHeader';
 import { Modal } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
 import { Dropdown, DropdownItem, DropdownDivider, DropdownTrigger } from '../components/common/Dropdown';
@@ -166,6 +165,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
   const subColumns = [
     {
       header: 'Icon',
+      mobile: 'thumb',
       cell: (row) => (
         <div className="flex items-center justify-center w-10 h-10">
           {row.icon_url ? (
@@ -184,6 +184,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
     },
     {
       header: 'Subcategory Name',
+      mobile: 'title',
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">{row.name}</div>
@@ -206,6 +207,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
     },
     {
       header: 'Order',
+      mobile: 'hidden',
       cell: (row) => <Badge variant="info">{row.display_order}</Badge>,
     },
     {
@@ -218,6 +220,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
     },
     {
       header: 'Actions',
+      mobile: 'corner',
       cell: (row) => (
         <Dropdown trigger={<DropdownTrigger />}>
           <DropdownItem label="Edit" onClick={() => handleEditSubcategory(row)} />
@@ -239,9 +242,9 @@ const SubcategoryPanel = ({ category, onClose }) => {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-4 px-6 pt-4">
-        <div>
-          <h3 className="text-lg font-semibold text-gray-800">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-3 px-3 pt-3 lg:mb-4 lg:px-6 lg:pt-4">
+        <div className="min-w-0 wrap-anywhere">
+          <h3 className="text-base lg:text-lg font-semibold text-gray-800">
             Subcategories under &quot;{category.name}&quot;
           </h3>
           <p className="text-sm text-gray-500">
@@ -259,11 +262,11 @@ const SubcategoryPanel = ({ category, onClose }) => {
       </div>
 
       {subcategories.length > 0 ? (
-        <div className="bg-white rounded-lg mx-6 mb-4 border border-gray-200 overflow-hidden">
+        <div className="mx-3 pb-3 lg:bg-white lg:rounded-lg lg:mx-6 lg:mb-4 lg:pb-0 lg:border lg:border-gray-200 lg:overflow-hidden">
           <Table columns={subColumns} data={subcategories} isLoading={isLoading} />
         </div>
       ) : (
-        <div className="mx-6 mb-4 bg-white rounded-lg border border-gray-200 p-6 text-center text-gray-500">
+        <div className="mx-3 mb-3 lg:mx-6 lg:mb-4 bg-white rounded-lg border border-gray-200 p-4 lg:p-6 text-center text-gray-500">
           {isLoading ? 'Loading subcategories...' : 'No subcategories yet. Click "+ Add Subcategory" to create one.'}
         </div>
       )}
@@ -274,7 +277,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
         onClose={() => { setIsCreateOpen(false); resetSubForm(); }}
         title={`Create Subcategory under "${category.name}"`}
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => { setIsCreateOpen(false); resetSubForm(); }}>Cancel</Button>
             <Button variant="primary" onClick={handleCreateSubcategory} disabled={isUploading || !subForm.name}>
               {isUploading ? 'Uploading...' : 'Create Subcategory'}
@@ -361,7 +364,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
         onClose={() => { setIsEditOpen(false); resetSubForm(); }}
         title="Edit Subcategory"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button variant="outline" onClick={() => { setIsEditOpen(false); resetSubForm(); }}>Cancel</Button>
             <Button variant="primary" onClick={handleUpdateSubcategory} disabled={isUploading || !subForm.name}>
               {isUploading ? 'Uploading...' : 'Save Changes'}
@@ -637,7 +640,7 @@ export const Services = () => {
       allSubcategoriesData?.data?.filter((sub) => sub.parent_category_id === row.id)?.length || 0;
     return (
       <div>
-        <div className="font-medium text-gray-900 flex items-center gap-2">
+        <div className="font-medium text-gray-900 flex flex-wrap items-center gap-x-2">
           {row.name}
           {subCount > 0 && (
             <Badge variant="info" className="text-xs">
@@ -670,87 +673,48 @@ export const Services = () => {
     </div>
   );
 
-  const categoryColumnCount = 5;
+  const categoryColumns = [
+    { header: 'Icon', mobile: 'thumb', cell: renderCategoryIcon },
+    { header: 'Category Name', mobile: 'title', wrap: true, cell: renderCategoryName },
+    { header: 'Display Order', cell: (row) => <Badge variant="info">{row.display_order}</Badge> },
+    {
+      header: 'Status',
+      cell: (row) => (
+        <Badge variant={row.is_active ? 'success' : 'warning'}>
+          {row.is_active ? 'Active' : 'Inactive'}
+        </Badge>
+      ),
+    },
+    { header: 'Actions', mobile: 'actions', cell: renderCategoryActions },
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Service Categories</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Manage service categories and their subcategories for all salons
-          </p>
-        </div>
-        <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>
-          + Add Category
-        </Button>
-      </div>
+    <div className="space-y-4 lg:space-y-6">
+      <PageHeader
+        title="Service Categories"
+        subtitle="Manage service categories and their subcategories for all salons"
+        actions={
+          <Button variant="primary" onClick={() => setIsCreateModalOpen(true)}>
+            + Add Category
+          </Button>
+        }
+      />
 
       {/* Categories Table (expandable rows) */}
-      <Card>
-        {isLoading ? (
-          <SkeletonTable rows={5} columns={categoryColumnCount} />
-        ) : categories.length === 0 ? (
-          <div className="flex items-center justify-center h-64 text-gray-500">
-            No categories found
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Icon
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Category Name
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Display Order
-                  </th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {categories.map((category) => (
-                  <Fragment key={category.id}>
-                    <tr className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap">{renderCategoryIcon(category)}</td>
-                      <td className="px-6 py-4 text-sm text-gray-900">{renderCategoryName(category)}</td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <Badge variant="info">{category.display_order}</Badge>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <Badge variant={category.is_active ? 'success' : 'warning'}>
-                          {category.is_active ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-900">
-                        {renderCategoryActions(category)}
-                      </td>
-                    </tr>
-                    {expandedCategoryId === category.id && (
-                      <tr>
-                        <td colSpan={categoryColumnCount} className="p-0 bg-gray-50">
-                          <SubcategoryPanel
-                            category={category}
-                            onClose={() => setExpandedCategoryId(null)}
-                          />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-            <Pagination pagination={tablePagination} onPageChange={onPageChange} />
-          </div>
-        )}
+      <Card flush>
+        <Table
+          columns={categoryColumns}
+          data={categories}
+          isLoading={isLoading}
+          emptyText="No categories found"
+          pagination={tablePagination}
+          onPageChange={onPageChange}
+          renderExpanded={(category) =>
+            expandedCategoryId === category.id && (
+              <SubcategoryPanel category={category} onClose={() => setExpandedCategoryId(null)} />
+            )
+          }
+        />
       </Card>
 
       {/* Create Modal */}
@@ -762,7 +726,7 @@ export const Services = () => {
         }}
         title="Create New Service Category"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button
               variant="outline"
               onClick={() => {
@@ -860,7 +824,7 @@ export const Services = () => {
         }}
         title="Edit Service Category"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="form-actions">
             <Button
               variant="outline"
               onClick={() => {
