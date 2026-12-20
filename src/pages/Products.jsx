@@ -164,7 +164,7 @@ const Products = () => {
    * stock); after that it changes through the Stock modal so every change is
    * recorded in the ledger and a sale mid-edit is never overwritten.
    */
-  const buildPayload = ({ includeStock = false } = {}) => {
+  const buildPayload = ({ includeStock = false, clearBlanks = false } = {}) => {
     const payload = {
       name: form.name.trim(),
       category: form.category.trim() || 'general',
@@ -175,23 +175,24 @@ const Products = () => {
       image_urls: form.image_urls.filter((u) => u.trim() !== ''),
     };
 
-    if (form.description.trim()) payload.description = form.description.trim();
-    if (form.short_description.trim()) payload.short_description = form.short_description.trim();
-    if (form.discount_price !== '' && form.discount_price !== null) {
-      payload.discount_price = parseFloat(form.discount_price);
-    }
-    if (form.sku.trim()) payload.sku = form.sku.trim();
-    if (form.brand.trim()) payload.brand = form.brand.trim();
-    if (form.weight.trim()) payload.weight = form.weight.trim();
-    if (form.tags.trim()) {
-      payload.tags = form.tags.split(',').map((t) => t.trim()).filter(Boolean);
-    }
-    if (form.b2b_discount_price !== '' && form.b2b_discount_price !== null) {
-      payload.b2b_discount_price = parseFloat(form.b2b_discount_price);
-    }
-    if (form.b2b_discount_percentage !== '' && form.b2b_discount_percentage !== null) {
-      payload.b2b_discount_percentage = parseFloat(form.b2b_discount_percentage);
-    }
+    // Create leaves a blank field out; edit sends null, which clears it.
+    const setOptional = (field, value) => {
+      if (value !== null) payload[field] = value;
+      else if (clearBlanks) payload[field] = null;
+    };
+    const text = (value) => value.trim() || null;
+    const number = (value) => (value === '' || value === null ? null : parseFloat(value));
+    const tags = form.tags.split(',').map((t) => t.trim()).filter(Boolean);
+
+    setOptional('description', text(form.description));
+    setOptional('short_description', text(form.short_description));
+    setOptional('discount_price', number(form.discount_price));
+    setOptional('sku', text(form.sku));
+    setOptional('brand', text(form.brand));
+    setOptional('weight', text(form.weight));
+    setOptional('tags', tags.length ? tags : null);
+    setOptional('b2b_discount_price', number(form.b2b_discount_price));
+    setOptional('b2b_discount_percentage', number(form.b2b_discount_percentage));
 
     return payload;
   };
@@ -285,7 +286,7 @@ const Products = () => {
     if (!isFormValid || !selectedProduct) return;
     try {
       const newUrls = await uploadPendingFiles();
-      const payload = buildPayload();
+      const payload = buildPayload({ clearBlanks: true });
       payload.image_urls = [...payload.image_urls, ...newUrls];
 
       await updateProduct({
