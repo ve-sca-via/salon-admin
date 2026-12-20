@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
 import { configureStore } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 
@@ -43,7 +44,11 @@ beforeEach(() => {
   ];
   requestLog = [];
   server.use(
-    http.get(USERS, () => HttpResponse.json({ data: users, total: users.length })),
+    http.get(USERS, ({ request }) => {
+      const isActive = new URL(request.url).searchParams.get('is_active');
+      const data = users.filter((u) => isActive === null || String(u.is_active) === isActive);
+      return HttpResponse.json({ data, total: data.length });
+    }),
     http.put(`${USERS}/:id`, async ({ params, request }) => {
       const body = await request.json();
       requestLog.push({ id: params.id, body });
@@ -55,14 +60,14 @@ beforeEach(() => {
   );
 });
 
-function renderPage() {
+function renderPage(route = '/users') {
   const store = configureStore({
     reducer: { [userApi.reducerPath]: userApi.reducer },
     middleware: (gdm) => gdm().concat(userApi.middleware),
   });
   return render(
     <Provider store={store}>
-      {withConfirm(<Users />)}
+      <MemoryRouter initialEntries={[route]}>{withConfirm(<Users />)}</MemoryRouter>
     </Provider>
   );
 }
@@ -82,6 +87,24 @@ describe('Users (admin)', () => {
     const buyer = await rowOf('Asha Buyer');
     expect(within(buyer).getByText('Business Buyer')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Business Buyer' })).toHaveValue('regular_buyer');
+  });
+
+  it('filters by status on the server', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Ravi RM');
+    await user.selectOptions(screen.getByLabelText('Status'), 'suspended');
+    await waitFor(() => expect(screen.queryByText('Ravi RM')).toBeNull());
+    expect(screen.getByText('Old Customer')).toBeInTheDocument();
+  });
+
+  it('opens the create form from a link, with a password ready', async () => {
+    const user = userEvent.setup();
+    renderPage('/users?create=rm');
+    const dialog = await screen.findByRole('dialog', { name: 'Create New Relationship Manager' });
+    expect(within(dialog).getByLabelText('Password *').value).toHaveLength(12);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('shows status and suspends an active user after confirming', async () => {

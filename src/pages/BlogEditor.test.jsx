@@ -285,6 +285,18 @@ describe('new post', () => {
     expect(screen.getByRole('tab', { name: /SEO/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('opens the publish date when Schedule is pressed without one', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.type(screen.getByLabelText('Title'), 'Hair Spa Guide');
+    await user.click(screen.getByRole('button', { name: 'Schedule' }));
+
+    expect(screen.getByRole('tab', { name: /SEO/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Publish at')).toHaveFocus();
+    expect(requests).toHaveLength(0);
+  });
+
   it('rejects a schedule date in the past', async () => {
     const user = userEvent.setup();
     renderEditor();

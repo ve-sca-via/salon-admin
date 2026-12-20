@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useConfirm } from '../../hooks/useConfirm';
 import { UnsavedChangesContext } from '../../hooks/useUnsavedChanges';
+import { LoadingSpinner } from '../common/LoadingSpinner';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 
@@ -27,6 +28,7 @@ export const MainLayout = () => {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const hasUnsaved = useRef(false);
+  const mainRef = useRef(null);
 
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
@@ -62,6 +64,7 @@ export const MainLayout = () => {
   useEffect(() => {
     setIsMenuOpen(false);
     if (window.scrollY > 0) window.scrollTo(0, 0);
+    if (mainRef.current) mainRef.current.scrollTop = 0;
   }, [pathname]);
 
   return (
@@ -70,8 +73,13 @@ export const MainLayout = () => {
       <Sidebar isOpen={isMenuOpen} onClose={closeMenu} />
       <div className="flex min-w-0 flex-col lg:flex-1 lg:overflow-hidden">
         <Header isMenuOpen={isMenuOpen} onOpenMenu={() => setIsMenuOpen(true)} />
-        <main className="min-w-0 p-3 sm:p-4 lg:flex-1 lg:overflow-y-auto lg:p-6">
-          <Outlet />
+        <main ref={mainRef} className="min-w-0 p-3 sm:p-4 lg:flex-1 lg:overflow-y-auto lg:p-6">
+          <div className="mx-auto w-full max-w-screen-2xl">
+            {/* Only the page waits for its code; the menu and header stay put. */}
+            <Suspense fallback={<LoadingSpinner size="lg" className="min-h-[50vh]" />}>
+              <Outlet />
+            </Suspense>
+          </div>
         </main>
       </div>
     </div>

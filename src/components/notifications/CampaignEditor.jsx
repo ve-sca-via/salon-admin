@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { Button } from '../common/Button';
 import { Input, Select, Textarea } from '../common/FormElements';
 import { Modal, ModalCloseButton } from '../common/Modal';
+import { SearchInput } from '../common/SearchInput';
 import { useGetAllProductsQuery } from '../../services/api/productApi';
 import {
   useCreateCampaignMutation,
@@ -115,7 +116,7 @@ function ProductPicker({ value, onChange }) {
   if (value && !products.some((p) => p.id === value)) options.push({ value, label: 'Current product' });
   return (
     <div className="space-y-1">
-      <Input onChange={(e) => setSearch(e.target.value)} placeholder="Search products…" value={search} />
+      <SearchInput label="Search products" onChange={setSearch} placeholder="Search products" value={search} />
       <Select aria-label="Product" onChange={(e) => onChange(e.target.value)} options={options} value={value} />
     </div>
   );
@@ -212,13 +213,17 @@ export function CampaignEditor({ isOpen, onClose, campaign, seed, salons }) {
   return (
     <Modal
       footer={
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-gray-500 max-sm:hidden">
-            {campaign?.status === 'scheduled' ? 'Still scheduled after saving.' : 'Saved as a draft. Send or schedule it from the list.'}
+        <div className="flex items-center justify-between gap-2 max-sm:flex-col max-sm:items-stretch">
+          <span className={`text-xs text-gray-600 ${problem ? '' : 'max-sm:hidden'}`}>
+            {problem
+              ? `To save: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`
+              : campaign?.status === 'scheduled'
+                ? 'Still scheduled after saving.'
+                : 'Saved as a draft. Send or schedule it from the list.'}
           </span>
           <div className="form-actions max-sm:w-full">
             <ModalCloseButton />
-            <Button disabled={busy || Boolean(problem)} onClick={handleSave} title={problem || undefined}>
+            <Button disabled={busy || Boolean(problem)} onClick={handleSave}>
               {isUploading ? 'Uploading…' : busy ? 'Saving…' : campaign ? 'Save changes' : 'Save draft'}
             </Button>
           </div>

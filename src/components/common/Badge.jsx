@@ -21,24 +21,59 @@ export const Badge = ({ children, variant = 'default', size = 'md', className = 
   );
 };
 
-export const StatusBadge = ({ status }) => {
-  const statusConfig = {
-    pending: { variant: 'warning', label: 'Pending' },
-    confirmed: { variant: 'info', label: 'Confirmed' },
-    in_progress: { variant: 'primary', label: 'In Progress' },
-    completed: { variant: 'success', label: 'Completed' },
-    cancelled: { variant: 'danger', label: 'Cancelled' },
-    no_show: { variant: 'default', label: 'No Show' },
-    paid: { variant: 'success', label: 'Paid' },
-    shipped: { variant: 'info', label: 'Shipped' },
-    delivered: { variant: 'success', label: 'Delivered' },
-    refunded: { variant: 'warning', label: 'Refunded' },
-    failed: { variant: 'danger', label: 'Failed' },
-    active: { variant: 'success', label: 'Active' },
-    inactive: { variant: 'default', label: 'Inactive' },
-  };
+// Every status in the panel, so the same word has the same colour on every page.
+// Active is green and inactive is grey everywhere.
+const STATUSES = {
+  // Accounts, salons, catalogue
+  active: { variant: 'success', label: 'Active' },
+  inactive: { variant: 'default', label: 'Inactive' },
+  suspended: { variant: 'danger', label: 'Suspended' },
+  verified: { variant: 'success', label: 'Verified' },
+  not_verified: { variant: 'warning', label: 'Not Verified' },
+  // Bookings and orders
+  pending: { variant: 'warning', label: 'Pending' },
+  confirmed: { variant: 'info', label: 'Confirmed' },
+  in_progress: { variant: 'primary', label: 'In Progress' },
+  completed: { variant: 'success', label: 'Completed' },
+  cancelled: { variant: 'danger', label: 'Cancelled' },
+  no_show: { variant: 'default', label: 'No Show' },
+  paid: { variant: 'success', label: 'Paid' },
+  unpaid: { variant: 'danger', label: 'Unpaid' },
+  shipped: { variant: 'info', label: 'Shipped' },
+  delivered: { variant: 'success', label: 'Delivered' },
+  refund_needed: { variant: 'danger', label: 'Refund needed' },
+  refunded: { variant: 'default', label: 'Refunded' },
+  failed: { variant: 'danger', label: 'Failed' },
+  // Career applications, partner requests, pending salons
+  new: { variant: 'warning', label: 'New' },
+  contacted: { variant: 'primary', label: 'Contacted' },
+  under_review: { variant: 'primary', label: 'Under Review' },
+  shortlisted: { variant: 'success', label: 'Shortlisted' },
+  interview_scheduled: { variant: 'info', label: 'Interview Scheduled' },
+  hired: { variant: 'success', label: 'Hired' },
+  approved: { variant: 'success', label: 'Approved' },
+  rejected: { variant: 'danger', label: 'Rejected' },
+  // Blog posts, campaigns, coupons
+  draft: { variant: 'default', label: 'Draft' },
+  scheduled: { variant: 'info', label: 'Scheduled' },
+  live: { variant: 'success', label: 'Live' },
+  archived: { variant: 'danger', label: 'Archived' },
+  sending: { variant: 'warning', label: 'Sending…' },
+  sent: { variant: 'success', label: 'Sent' },
+  expired: { variant: 'warning', label: 'Expired' },
+  // Feature flags
+  internal: { variant: 'warning', label: 'Internal' },
+  enabled: { variant: 'success', label: 'Enabled' },
+  disabled: { variant: 'danger', label: 'Disabled' },
+};
 
-  const config = statusConfig[status] || { variant: 'default', label: status };
+/** `label` overrides the text where a page has its own word for a stored value. */
+export const StatusBadge = ({ status, label, size, className }) => {
+  const config = STATUSES[status] || { variant: 'default', label: status };
 
-  return <Badge variant={config.variant}>{config.label}</Badge>;
+  return (
+    <Badge variant={config.variant} size={size} className={className}>
+      {label || config.label}
+    </Badge>
+  );
 };

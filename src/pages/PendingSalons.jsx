@@ -5,10 +5,11 @@ import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
-import { StatusBadge } from '../components/common/Badge';
+import { Badge } from '../components/common/Badge';
+import { DetailList, DetailSection, EmailLink, PhoneLink } from '../components/common/DetailList';
+import { Input, Textarea } from '../components/common/FormElements';
 import { ImageViewer } from '../components/common/ImageViewer';
 import { toast } from 'react-toastify';
-import { format } from 'date-fns';
 import { 
   useGetPendingSalonsQuery,
   useApproveVendorRequestMutation,
@@ -17,11 +18,103 @@ import {
 import { usePagination } from '../hooks/usePagination';
 import { buildEstimatedPagination } from '../utils/pagination';
 
-import { AgreementButton } from '../components/salons/AgreementButton';
+import {
+  SalonBasics,
+  SalonDocuments,
+  SalonFacilities,
+  SalonHours,
+  SubmittedFields,
+} from '../components/salons/SalonDetails';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
-import { formatINR } from '../utils/format';
+import { formatDate, formatDateTime, formatINR } from '../utils/format';
 import { listState } from '../utils/listState';
 import { useConfirm } from '../hooks/useConfirm';
+
+// Parts of a request's `documents` that have their own place in the review, or
+// only matter to the RM app's form. Anything else is listed as submitted.
+const KNOWN_DOCUMENT_KEYS = [
+  'services', 'business_hours', 'email', 'phone', 'current_step', 'cover_image', 'logo', 'cover_photo', 'images',
+  'gallery', 'facilities', 'business_name', 'business_type', 'owner_name', 'owner_email', 'owner_phone', 'city',
+  'state', 'pincode', 'latitude', 'longitude', 'business_address', 'gst_number', 'pan_number', 'business_license',
+  'registration_certificate', 'services_offered', 'outlet', 'is_gst', 'agreement_document', 'quick_add_services',
+];
+
+const photosOf = (request) => {
+  const cover = request.cover_image_url || request.documents?.cover_image;
+  return [
+    request.documents?.logo && { url: request.documents.logo, label: 'Logo', isLogo: true },
+    cover && { url: cover, label: 'Cover' },
+    ...(Array.isArray(request.gallery_images) ? request.gallery_images : []).map((url, index) => ({
+      url,
+      label: `Gallery ${index + 1}`,
+    })),
+  ].filter(Boolean);
+};
+
+const RequestPhotos = ({ request }) => {
+  const photos = photosOf(request);
+  if (photos.length === 0) return null;
+  const urls = photos.map((photo) => photo.url);
+  return (
+    <DetailSection title="Photos">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
+        {photos.map((photo, index) => (
+          <figure key={`${photo.label}-${photo.url}`} className="min-w-0">
+            <ImageViewer images={urls} initialIndex={index} label={`Open photo: ${photo.label}`}>
+              <img
+                src={photo.url}
+                alt=""
+                className={`aspect-square w-full rounded-lg border border-gray-200 bg-white ${
+                  photo.isLogo ? 'object-contain p-3' : 'object-cover'
+                }`}
+              />
+            </ImageViewer>
+            <figcaption className="mt-1 text-center text-xs text-gray-600">{photo.label}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </DetailSection>
+  );
+};
+
+const OfferedServices = ({ offered }) => {
+  if (!offered || typeof offered !== 'object' || Object.keys(offered).length === 0) return null;
+  return (
+    <DetailSection title="Services offered">
+      <div className="space-y-4 rounded-lg bg-gray-50 p-3 sm:p-4">
+        {Object.entries(offered).map(([category, services]) => (
+          <div key={category}>
+            <h4 className="font-semibold capitalize text-gray-900">{category.replace(/_/g, ' ')}</h4>
+            <ul className="mt-1 divide-y divide-gray-200">
+              {Array.isArray(services) &&
+                services.map((entry, index) => {
+                  const service = typeof entry === 'object' && entry !== null ? entry : { name: entry };
+                  const isForOneGender = service.gender_category && service.gender_category !== 'both';
+                  return (
+                    <li key={index} className="flex items-start justify-between gap-3 py-2">
+                      <div className="min-w-0 wrap-anywhere">
+                        <span className="text-gray-900">{service.name}</span>
+                        {isForOneGender && (
+                          <span className="text-sm text-gray-600"> · {service.gender_category} only</span>
+                        )}
+                        {service.description && <p className="text-xs text-gray-600">{service.description}</p>}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        {service.price && <p className="font-medium text-gray-900">{formatINR(service.price)}</p>}
+                        {service.duration_minutes && (
+                          <p className="text-xs text-gray-600">{service.duration_minutes} min</p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </DetailSection>
+  );
+};
 
 export const PendingSalons = () => {
   const { currentPage, onPageChange, offset, pageSize } = usePagination();
@@ -55,6 +148,8 @@ export const PendingSalons = () => {
   const [processing, setProcessing] = useState(false);
   const { user } = useSelector((state) => state.auth);
   const isBuyerRequest = selectedRequest?.request_type === 'regular_buyer';
+  const documents = selectedRequest?.documents || {};
+  const rm = selectedRequest?.rm_profile;
 
   const confirmApproval = () => {
     const { business_name: name, owner_email: email } = selectedRequest;
@@ -171,9 +266,7 @@ export const PendingSalons = () => {
           <div className="flex flex-wrap items-center gap-x-2">
             <div className="font-medium text-gray-900">{row.business_name}</div>
             {row.request_type === 'regular_buyer' && (
-              <span className="px-2 py-0.5 text-[10px] bg-blue-100 text-blue-700 rounded-full font-bold uppercase tracking-wider">
-                Regular Buyer
-              </span>
+              <Badge variant="info" size="sm">Regular Buyer</Badge>
             )}
           </div>
           <div className="text-xs text-gray-500 capitalize">{row.business_type?.replace(/_/g, ' ')}</div>
@@ -198,7 +291,7 @@ export const PendingSalons = () => {
               rel="noopener noreferrer"
               className="inline-block text-xs text-blue-600 hover:underline max-lg:py-2"
             >
-              📍 Map
+              View on map
             </a>
           )}
         </div>
@@ -213,7 +306,7 @@ export const PendingSalons = () => {
           {row.gst_number && <div className="text-xs text-green-600">✓ GST</div>}
           {row.pan_number && <div className="text-xs text-green-600">✓ PAN</div>}
           {row.opening_time && row.closing_time && (
-            <div className="text-xs text-gray-500">🕒 {row.opening_time} - {row.closing_time}</div>
+            <div className="text-xs text-gray-500">Open {row.opening_time} - {row.closing_time}</div>
           )}
         </div>
       ),
@@ -234,7 +327,7 @@ export const PendingSalons = () => {
     {
       header: 'Submitted On',
       accessorKey: 'submitted_at',
-      cell: (row) => row.submitted_at ? format(new Date(row.submitted_at), 'MMM dd, yyyy HH:mm') : (row.created_at ? format(new Date(row.created_at), 'MMM dd, yyyy') : 'N/A'),
+      cell: (row) => (row.submitted_at ? formatDateTime(row.submitted_at) : formatDate(row.created_at)),
     },
     {
       header: 'Actions',
@@ -308,455 +401,57 @@ export const PendingSalons = () => {
       >
         {selectedRequest && (
           <div className="space-y-4 lg:space-y-6">
-            {/* Basic Information */}
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Basic Information</h3>
-              <div className="info-grid bg-gray-50 p-3 sm:p-4 rounded-lg">
-                <div>
-                  <p className="text-sm text-gray-600">Business Name</p>
-                  <p className="font-medium">{selectedRequest.business_name}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Business Type</p>
-                  <p className="font-medium capitalize">{selectedRequest.business_type?.replace(/_/g, ' ')}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Request Type</p>
-                  <p className="font-medium capitalize">
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                      selectedRequest.request_type === 'regular_buyer' 
-                        ? 'bg-blue-100 text-blue-700' 
-                        : 'bg-purple-100 text-purple-700'
-                    }`}>
-                      {selectedRequest.request_type === 'regular_buyer' ? 'Regular Buyer' : 'Salon'}
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Outlet Type</p>
-                  <p className="font-medium capitalize">{selectedRequest.outlet || 'Not Specified'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">GST Registered?</p>
-                  <p className="font-medium">{selectedRequest.is_gst ? 'Yes' : 'No'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Owner Name</p>
-                  <p className="font-medium">{selectedRequest.owner_name}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Owner Email</p>
-                  <p className="font-medium">
-                    {selectedRequest.owner_email || 'No email — buyer will activate via phone'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Owner Phone</p>
-                  <p className="font-medium">{selectedRequest.owner_phone}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Location</p>
-                  <p className="font-medium">{selectedRequest.city}, {selectedRequest.state} {selectedRequest.pincode}</p>
-                </div>
-                {selectedRequest.latitude && selectedRequest.longitude && (
-                  <div className="col-span-2">
-                    <p className="text-sm text-gray-600">Coordinates</p>
-                    <p className="font-medium text-xs flex flex-wrap items-center gap-x-2">
-                      <span>📍 {selectedRequest.latitude.toFixed(6)}, {selectedRequest.longitude.toFixed(6)}</span>
-                      <a 
-                        href={`https://www.google.com/maps?q=${selectedRequest.latitude},${selectedRequest.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="py-2 text-blue-600 hover:underline"
-                      >
-                        View on Map →
-                      </a>
-                    </p>
-                  </div>
-                )}
-                <div className="col-span-2">
-                  <p className="text-sm text-gray-600">Address</p>
-                  <p className="font-medium">{selectedRequest.business_address}</p>
-                </div>
-              </div>
-            </div>
+            <SalonBasics
+              salon={selectedRequest}
+              noEmailText="No email. The buyer will activate via phone."
+              extraRows={[
+                ['Request type', isBuyerRequest ? 'Regular Buyer' : 'Salon'],
+                ['Outlet type', selectedRequest.outlet || 'Not specified'],
+                ['GST registered?', selectedRequest.is_gst ? 'Yes' : 'No'],
+              ]}
+              contactRows={[
+                documents.email && ['Alternative email', <EmailLink key="email" email={documents.email} />],
+                documents.phone && ['Alternative phone', <PhoneLink key="phone" phone={documents.phone} />],
+              ]}
+            />
+            <SalonDocuments salon={selectedRequest} agreement={selectedRequest.registration_certificate} />
+            <SalonHours hours={documents.business_hours} />
+            <SalonFacilities facilities={selectedRequest.facilities || documents.facilities} />
+            <SubmittedFields fields={documents} knownKeys={KNOWN_DOCUMENT_KEYS} />
+            <RequestPhotos request={selectedRequest} />
+            <OfferedServices offered={selectedRequest.services_offered} />
 
-            {/* Legal & Compliance */}
-            {(selectedRequest.gst_number || selectedRequest.pan_number || selectedRequest.business_license || selectedRequest.registration_certificate) && (
-              <div>
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Legal & Compliance</h3>
-                <div className="info-grid bg-green-50 p-3 sm:p-4 rounded-lg">
-                  {selectedRequest.gst_number && (
-                    <div>
-                      <p className="text-sm text-gray-600">GST Number</p>
-                      <p className="font-mono font-medium">{selectedRequest.gst_number}</p>
-                    </div>
-                  )}
-                  {selectedRequest.pan_number && (
-                    <div>
-                      <p className="text-sm text-gray-600">PAN Number</p>
-                      <p className="font-mono font-medium">{selectedRequest.pan_number}</p>
-                    </div>
-                  )}
-                  {selectedRequest.business_license && (
-                    <div>
-                      <p className="text-sm text-gray-600 mb-1">Business License</p>
-                      <a 
-                        href={selectedRequest.business_license} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:underline text-sm flex items-center gap-1"
-                      >
-                        📄 View Document →
-                      </a>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Agreement Document - Highlighted Section */}
-            {selectedRequest.registration_certificate && (
-              <div className="bg-gradient-to-br from-indigo-50 to-purple-50 p-3 sm:p-6 rounded-xl border-2 border-indigo-300 shadow-md">
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4 flex items-center gap-2">
-                  <span className="bg-indigo-600 text-white w-8 h-8 rounded-full flex items-center justify-center text-lg">📄</span>
-                  Agreement Document
-                </h3>
-                <div className="bg-white p-3 sm:p-5 rounded-lg shadow-sm border border-indigo-200">
-                  <div className="flex items-center justify-between flex-wrap gap-3 sm:gap-4">
-                    <div className="flex items-center gap-3 sm:gap-4">
-                      <div className="bg-indigo-100 p-3 rounded-xl max-sm:hidden">
-                        <svg className="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                      </div>
-                      <div>
-                        <p className="font-semibold text-gray-900 text-base">Salon Agreement Document</p>
-                        <p className="text-sm text-gray-600 mt-1">Review the uploaded agreement document before approval</p>
-                      </div>
-                    </div>
-                    <AgreementButton document={selectedRequest.registration_certificate} />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Business Hours & Schedule */}
-            {selectedRequest.documents?.business_hours && (
-              <div>
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📅 Business Hours</h3>
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-3 sm:p-4 rounded-lg border border-blue-200">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-                    {Object.entries(selectedRequest.documents.business_hours)
-                      .filter(([day, hours]) => hours && hours !== 'Closed')
-                      .map(([day, hours]) => (
-                        <div key={day} className="bg-white p-3 rounded-lg shadow-sm border border-blue-100">
-                          <p className="text-xs font-semibold text-gray-500 uppercase mb-1">{day}</p>
-                          <p className="text-sm font-medium text-gray-900">{hours}</p>
-                        </div>
-                      ))}
-                  </div>
-                  {Object.values(selectedRequest.documents.business_hours || {}).some(h => h === 'Closed') && (
-                    <div className="mt-3 pt-3 border-t border-blue-200">
-                      <p className="text-xs text-gray-600">
-                        <span className="font-semibold">Closed:</span> {' '}
-                        {Object.entries(selectedRequest.documents.business_hours)
-                          .filter(([day, hours]) => hours === 'Closed')
-                          .map(([day]) => day)
-                          .join(', ')}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Facilities */}
-            {(() => {
-              const facilities = selectedRequest.facilities || selectedRequest.documents?.facilities;
-              if (!facilities) return null;
-              
-              const activeFacilities = Object.entries(facilities).filter(([_, isAvailable]) => isAvailable);
-              
-              if (activeFacilities.length === 0) return null;
-              
-              return (
-                <div>
-                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">🛠️ Facilities</h3>
-                  <div className="bg-teal-50 p-3 sm:p-4 rounded-lg border border-teal-200">
-                    <div className="flex flex-wrap gap-2 text-sm">
-                      {activeFacilities.map(([key]) => {
-                        const label = key.replace('facility_', '').split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-                        return (
-                          <span key={key} className="bg-white text-teal-800 px-3 py-1 rounded-full border border-teal-300 shadow-sm font-medium">
-                            ✓ {label}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Contact & Submission Status */}
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📋 Additional Details</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Contact Information */}
-                {(selectedRequest.documents?.email || selectedRequest.documents?.phone) && (
-                  <div className="bg-gradient-to-br from-green-50 to-emerald-50 p-3 sm:p-4 rounded-lg border border-green-200">
-                    <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                      <span>📞</span> Alternative Contact
-                    </h4>
-                    <div className="space-y-2">
-                      {selectedRequest.documents?.email && (
-                        <div className="flex items-start gap-2">
-                          <span className="text-xs text-gray-500 w-16 pt-0.5">Email:</span>
-                          <a href={`mailto:${selectedRequest.documents.email}`} className="text-sm font-medium text-green-700 hover:underline break-all">
-                            {selectedRequest.documents.email}
-                          </a>
-                        </div>
-                      )}
-                      {selectedRequest.documents?.phone && (
-                        <div className="flex items-start gap-2">
-                          <span className="text-xs text-gray-500 w-16 pt-0.5">Phone:</span>
-                          <a href={`tel:${selectedRequest.documents.phone}`} className="text-sm font-medium text-green-700 hover:underline">
-                            {selectedRequest.documents.phone}
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Other Documents/Fields */}
-                {selectedRequest.documents && Object.entries(selectedRequest.documents)
-                  .filter(([key, value]) => {
-                    // Skip already displayed fields
-                    const skipKeys = ['services', 'business_hours', 'email', 'phone', 'current_step', 'cover_image', 'logo', 'cover_photo', 'images', 'gallery', 'facilities', 'business_name', 'business_type', 'owner_name', 'owner_email', 'owner_phone', 'city', 'state', 'pincode', 'latitude', 'longitude', 'business_address', 'gst_number', 'pan_number', 'business_license', 'registration_certificate', 'services_offered', 'outlet', 'is_gst', 'agreement_document', 'quick_add_services'];
-                    if (skipKeys.includes(key)) return false;
-                    if (value === null || value === undefined) return false;
-                    if (typeof value === 'string' && !value.trim()) return false;
-                    return true;
-                  }).length > 0 && (
-                  <div className="md:col-span-2">
-                    {Object.entries(selectedRequest.documents)
-                      .filter(([key, value]) => {
-                        const skipKeys = ['services', 'business_hours', 'email', 'phone', 'current_step', 'cover_image', 'logo', 'cover_photo', 'images', 'gallery', 'facilities', 'business_name', 'business_type', 'owner_name', 'owner_email', 'owner_phone', 'city', 'state', 'pincode', 'latitude', 'longitude', 'business_address', 'gst_number', 'pan_number', 'business_license', 'registration_certificate', 'services_offered', 'outlet', 'is_gst', 'agreement_document', 'quick_add_services'];
-                        if (skipKeys.includes(key)) return false;
-                        if (value === null || value === undefined) return false;
-                        if (typeof value === 'string' && !value.trim()) return false;
-                        return true;
-                      })
-                      .map(([key, value]) => (
-                        <div key={key} className="bg-gradient-to-br from-gray-50 to-slate-50 p-3 sm:p-4 rounded-lg border border-gray-200">
-                          <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                            <span>📝</span> {key.replace(/_/g, ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
-                          </h4>
-                          <div className="bg-white p-3 sm:p-4 rounded-lg border border-gray-200">
-                            {typeof value === 'string' && (value.startsWith('http://') || value.startsWith('https://')) ? (
-                              <a 
-                                href={value} 
-                                target="_blank" 
-                                rel="noopener noreferrer"
-                                className="text-blue-600 hover:underline inline-flex items-center gap-1 text-sm font-medium"
-                              >
-                                🔗 View Document →
-                              </a>
-                            ) : typeof value === 'object' && value !== null ? (
-                              <pre className="text-xs bg-gray-50 p-3 rounded overflow-x-auto max-h-48">
-                                {JSON.stringify(value, null, 2)}
-                              </pre>
-                            ) : (
-                              <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">{String(value)}</p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Photos Gallery */}
-            {(() => {
-              const allImages = [];
-              
-              if (selectedRequest.documents?.logo) {
-                allImages.push({ url: selectedRequest.documents.logo, label: 'Logo', type: 'logo' });
-              }
-              // Use cover_image_url (primary) or fallback to documents.cover_image
-              const coverImage = selectedRequest.cover_image_url || selectedRequest.documents?.cover_image;
-              if (coverImage) {
-                allImages.push({ url: coverImage, label: 'Cover', type: 'cover' });
-              }
-              if (selectedRequest.gallery_images && Array.isArray(selectedRequest.gallery_images)) {
-                selectedRequest.gallery_images.forEach((img, idx) => {
-                  allImages.push({ url: img, label: `Gallery ${idx + 1}`, type: 'gallery' });
-                });
-              }
-              
-              return allImages.length > 0 ? (
-                <div>
-                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📸 Photos</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-                    {allImages.map((image, idx) => (
-                      <ImageViewer key={idx} images={allImages.map(img => img.url)} initialIndex={idx}>
-                        <div className="relative group rounded-lg cursor-pointer bg-gray-50 border-2 border-gray-200 hover:border-purple-400 transition-all overflow-hidden">
-                          <div className="relative w-full bg-white" style={{ paddingBottom: '100%' }}>
-                            <img 
-                              src={image.url} 
-                              alt={image.label} 
-                              className={`absolute inset-0 w-full h-full transition-transform group-hover:scale-110 ${
-                                image.type === 'logo' ? 'object-contain p-3' : 'object-cover'
-                              }`}
-                              loading="eager"
-                            />
-                          </div>
-                          <div className="absolute inset-0 bg-transparent group-hover:bg-black/40 transition-all flex items-center justify-center pointer-events-none">
-                            <div className="opacity-0 group-hover:opacity-100 transition-opacity">
-                              <div className="bg-white rounded-full p-2 shadow-lg">
-                                <svg className="w-5 h-5 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
-                                </svg>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black via-black/50 to-transparent p-2 pointer-events-none">
-                            <p className="text-white text-xs font-medium text-center drop-shadow-lg">{image.label}</p>
-                          </div>
-                        </div>
-                      </ImageViewer>
-                    ))}
-                  </div>
-                </div>
-              ) : null;
-            })()}
-
-            {/* Services Offered */}
-            {selectedRequest.services_offered && Object.keys(selectedRequest.services_offered).length > 0 && (
-              <div>
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">
-                  Services Offered
-                </h3>
-                <div className="bg-purple-50 p-2 sm:p-4 rounded-lg">
-                  {typeof selectedRequest.services_offered === 'object' && (
-                    <div className="space-y-3">
-                      {Object.entries(selectedRequest.services_offered).map(([category, services]) => (
-                        <div key={category} className="bg-white p-3 rounded-lg border border-purple-200">
-                          <h4 className="font-semibold text-purple-900 mb-2 capitalize">{category.replace(/_/g, ' ')}</h4>
-                          <div className="space-y-2">
-                            {Array.isArray(services) && services.map((service, idx) => (
-                              <div key={idx} className="flex justify-between items-center gap-3">
-                                <div className="min-w-0 wrap-anywhere">
-                                  <div className="flex flex-wrap items-center gap-x-2">
-                                    <span className="font-medium text-gray-900">{typeof service === 'object' ? service.name : service}</span>
-                                    {typeof service === 'object' && service.gender_category && service.gender_category !== 'both' && (
-                                      <span className={`px-2 py-0.5 text-[10px] rounded-full uppercase tracking-wider font-semibold ${
-                                        service.gender_category === 'male' ? 'bg-blue-100 text-blue-700' : 'bg-pink-100 text-pink-700'
-                                      }`}>
-                                        {service.gender_category}
-                                      </span>
-                                    )}
-                                  </div>
-                                  {typeof service === 'object' && service.description && (
-                                    <p className="text-xs text-gray-600 mt-1">{service.description}</p>
-                                  )}
-                                </div>
-                                {typeof service === 'object' && (
-                                  <div className="shrink-0 text-right">
-                                    {service.price && (
-                                      <p className="font-semibold text-purple-600">₹{service.price}</p>
-                                    )}
-                                    {service.duration_minutes && (
-                                      <p className="text-xs text-gray-500">{service.duration_minutes} min</p>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* RM Information */}
-            <div className="bg-blue-50 p-3 sm:p-4 rounded-lg">
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Submitted By</h3>
-              <div className="info-grid">
-                <div>
-                  <p className="text-sm text-gray-600">Relationship Manager</p>
-                  <p className="font-medium text-gray-900">{selectedRequest.rm_profile?.profiles?.full_name || 'Unknown RM'}</p>
-                  <p className="text-sm text-gray-600">{selectedRequest.rm_profile?.profiles?.email || 'N/A'}</p>
-                  <p className="text-sm text-gray-600">{selectedRequest.rm_profile?.profiles?.phone || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">RM Performance</p>
-                  <p className="text-lg font-semibold text-blue-600">{selectedRequest.rm_profile?.total_score || 0} points</p>
-                  {selectedRequest.rm_profile?.territories && (
-                    <p className="text-xs text-gray-500 mt-1">Territory: {selectedRequest.rm_profile.territories}</p>
-                  )}
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Created On</p>
-                  <p className="text-sm font-medium">
-                    {selectedRequest.created_at ? format(new Date(selectedRequest.created_at), 'PPpp') : 'Unknown'}
-                  </p>
-                </div>
-                {selectedRequest.submitted_at && (
-                  <div>
-                    <p className="text-sm text-gray-600">Submitted On</p>
-                    <p className="text-sm font-medium">
-                      {format(new Date(selectedRequest.submitted_at), 'PPpp')}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Custom Registration Fee (Optional) */}
-            <div>
-              <label htmlFor="customFee" className="block text-sm font-medium text-gray-700 mb-2">
-                Custom Registration Fee (Optional)
-              </label>
-              <input
-                id="customFee"
-                type="number"
-                min="0"
-                step="0.01"
-                value={customFee}
-                onChange={(e) => setCustomFee(e.target.value)}
-                placeholder="Leave blank to use the default fee"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            <DetailSection title="Submitted by">
+              <DetailList
+                rows={[
+                  ['Relationship manager', rm?.profiles?.full_name || 'Unknown'],
+                  ['RM score', `${rm?.total_score || 0} points`],
+                  ['RM email', rm?.profiles?.email && <EmailLink email={rm.profiles.email} />],
+                  ['RM phone', rm?.profiles?.phone && <PhoneLink phone={rm.profiles.phone} />],
+                  rm?.territories && ['Territory', rm.territories, { wide: true }],
+                  ['Created', formatDateTime(selectedRequest.created_at)],
+                  selectedRequest.submitted_at && ['Submitted', formatDateTime(selectedRequest.submitted_at)],
+                ]}
               />
-              <p className="text-xs text-gray-500 mt-1">
-                Overrides the default {selectedRequest.request_type === 'regular_buyer' ? 'regular buyer' : 'vendor'} registration fee for this account only. Enter 0 to waive it. Editable later from Salons.
-              </p>
-            </div>
+            </DetailSection>
 
-            {/* Admin Notes (Optional) */}
-            <div>
-              <label htmlFor="approvalNotes" className="block text-sm font-medium text-gray-700 mb-2">
-                Approval Notes (Optional)
-              </label>
-              <textarea
-                id="approvalNotes"
-                value={approvalNotes}
-                onChange={(e) => setApprovalNotes(e.target.value)}
-                placeholder="Add any notes about this approval (optional)..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                rows={3}
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                If left empty, will default to "Approved by {user?.full_name || 'admin'}"
-              </p>
-            </div>
-
+            <Input
+              label="Custom registration fee (₹, optional)"
+              type="number"
+              min="0"
+              step="0.01"
+              value={customFee}
+              onChange={(e) => setCustomFee(e.target.value)}
+              placeholder="Leave blank to use the default fee"
+              help={`Overrides the default ${isBuyerRequest ? 'regular buyer' : 'vendor'} registration fee for this account only. Enter 0 to waive it. You can change it later from Salons.`}
+            />
+            <Textarea
+              label="Approval notes (optional)"
+              value={approvalNotes}
+              onChange={(e) => setApprovalNotes(e.target.value)}
+              placeholder="Add any notes about this approval"
+              help={`If left empty, this is saved as "Approved by ${user?.full_name || 'admin'}".`}
+            />
           </div>
         )}
       </Modal>
@@ -789,18 +484,14 @@ export const PendingSalons = () => {
             Please provide a reason for rejecting <strong>{selectedRequest?.business_name}</strong>. 
             This will be shared with the relationship manager.
           </p>
-          <div>
-            <label htmlFor="rejectionReason" className="block text-sm font-medium text-gray-700 mb-2">
-              Rejection Reason <span className="text-red-500">*</span>
-            </label>
-            <textarea
-              id="rejectionReason"
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent min-h-[120px]"
-              placeholder="Explain why this submission is being rejected..."
-            />
-          </div>
+          <Textarea
+            label="Rejection reason *"
+            rows={5}
+            required
+            value={rejectionReason}
+            onChange={(e) => setRejectionReason(e.target.value)}
+            placeholder="Explain why this submission is being rejected"
+          />
         </div>
       </Modal>
     </div>

@@ -11,6 +11,7 @@
  */
 
 import { useState } from 'react';
+import { Archive, RotateCcw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   useGetAllBlogPostsQuery,
@@ -20,13 +21,16 @@ import {
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
-import { Input, Select } from '../components/common/FormElements';
+import { Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
-import { Badge } from '../components/common/Badge';
-import { describeStatus } from '../utils/blogStatus';
+import { StatusBadge } from '../components/common/Badge';
+import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
+import { SearchInput } from '../components/common/SearchInput';
+import { blogStatus } from '../utils/blogStatus';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDate } from '../utils/format';
 import { listState } from '../utils/listState';
 
 const FRONTEND_URL = import.meta.env.VITE_FRONTEND_URL || 'http://localhost:3000';
@@ -40,25 +44,12 @@ const STATUS_OPTIONS = [
 ];
 
 // =====================================================
-// HELPERS
-// =====================================================
-
-const formatDate = (iso) => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? '—'
-    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-};
-
-// =====================================================
 // COMPONENT
 // =====================================================
 const Blog = () => {
   const navigate = useNavigate();
 
   // ---- Filters / paging ----
-  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -77,18 +68,13 @@ const Blog = () => {
   const posts = data?.posts || [];
   const total = data?.total ?? posts.length;
 
-  // Search is submitted rather than typed-through: the backend does a
-  // substring match on the whole phrase, so firing on every keystroke would
-  // spend requests on prefixes that match nothing.
-  const applySearch = (e) => {
-    e.preventDefault();
-    setSearch(searchInput.trim());
+  const changeSearch = (text) => {
+    setSearch(text);
     setPage(1);
   };
 
   const isFiltered = Boolean(search || statusFilter);
   const clearFilters = () => {
-    setSearchInput('');
     setSearch('');
     setStatusFilter('');
     setPage(1);
@@ -154,10 +140,7 @@ const Blog = () => {
       header: 'Status',
       mobile: 'corner',
       accessor: 'status',
-      cell: (post) => {
-        const { label, variant } = describeStatus(post);
-        return <Badge variant={variant}>{label}</Badge>;
-      },
+      cell: (post) => <StatusBadge status={blogStatus(post)} />,
     },
     {
       header: 'Published',
@@ -173,7 +156,7 @@ const Blog = () => {
         post.focus_keyword ? (
           <span className="text-gray-700">{post.focus_keyword}</span>
         ) : (
-          <span className="text-amber-600" title="Set a focus keyword on the SEO tab">
+          <span className="text-amber-800" title="Set a focus keyword on the SEO tab">
             Not set
           </span>
         ),
@@ -189,12 +172,12 @@ const Blog = () => {
       mobile: 'actions',
       accessor: 'actions',
       cell: (post) => (
-        <div className="flex flex-wrap items-center gap-2 max-lg:*:min-h-9">
+        <div className="flex items-center gap-2 max-lg:*:min-h-9">
           <Button size="sm" variant="outline" onClick={() => navigate(`/blog/${post.id}/edit`)}>
             Edit
           </Button>
 
-          {describeStatus(post).label === 'Live' && (
+          {blogStatus(post) === 'live' && (
             <a
               href={`${FRONTEND_URL}/blog/${post.slug}`}
               target="_blank"
@@ -205,15 +188,13 @@ const Blog = () => {
             </a>
           )}
 
-          {post.status === 'archived' ? (
-            <Button size="sm" variant="success" onClick={() => handleRestore(post)} disabled={isRestoring}>
-              Restore
-            </Button>
-          ) : (
-            <Button size="sm" variant="danger" onClick={() => handleArchive(post)} disabled={isArchiving}>
-              Archive
-            </Button>
-          )}
+          <Dropdown trigger={<DropdownTrigger label={`Actions for ${post.title}`} />}>
+            {post.status === 'archived' ? (
+              <DropdownItem icon={RotateCcw} label="Restore as draft" disabled={isRestoring} onClick={() => handleRestore(post)} />
+            ) : (
+              <DropdownItem icon={Archive} label="Archive" variant="error" disabled={isArchiving} onClick={() => handleArchive(post)} />
+            )}
+          </Dropdown>
         </div>
       ),
     },
@@ -236,20 +217,15 @@ const Blog = () => {
 
       {/* Filters */}
       <Card>
-        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:items-end">
-          <form onSubmit={applySearch} className="flex-1 flex gap-2 items-end">
-            <div className="min-w-0 flex-1">
-              <Input
-                aria-label="Search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Title, excerpt or focus keyword"
-              />
-            </div>
-            <Button type="submit" variant="secondary">Search</Button>
-          </form>
-
-          <div className="w-full sm:w-52">
+        <div className="flex gap-2 sm:gap-3">
+          <SearchInput
+            label="Search posts"
+            placeholder="Title, excerpt or focus keyword"
+            value={search}
+            onChange={changeSearch}
+            className="flex-1"
+          />
+          <div className="w-32 shrink-0 sm:w-52">
             <Select
               aria-label="Status"
               value={statusFilter}

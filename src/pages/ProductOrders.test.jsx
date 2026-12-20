@@ -101,8 +101,8 @@ describe('ProductOrders', () => {
     for (const text of ['ord-2', 'binu', '90000 11111']) {
       await user.clear(search);
       await user.type(search, text);
+      await waitFor(() => expect(screen.queryByText('ORD-1')).toBeNull());
       expect(screen.getByText('ORD-2')).toBeInTheDocument();
-      expect(screen.queryByText('ORD-1')).toBeNull();
     }
   });
 

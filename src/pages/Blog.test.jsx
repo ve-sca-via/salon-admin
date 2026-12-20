@@ -184,36 +184,34 @@ describe('filters', () => {
     expect(screen.queryByText('Live post')).not.toBeInTheDocument();
   });
 
-  it('only searches on submit, not on every keystroke', async () => {
+  it('searches once the author stops typing, not on every keystroke', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Best Hair Spa in Delhi');
 
     const before = listRequests.length;
-    await user.type(screen.getByLabelText('Search'), 'hair');
+    await user.type(screen.getByLabelText('Search posts'), 'hair');
 
-    // Typing alone must not fire requests — the backend matches whole phrases,
-    // so prefixes would just burn requests that match nothing.
-    expect(listRequests).toHaveLength(before);
-
-    await user.click(screen.getByRole('button', { name: 'Search' }));
-
-    await waitFor(() => {
-      expect(listRequests.at(-1).searchParams.get('search')).toBe('hair');
-    });
+    await waitFor(() => expect(listRequests.at(-1).searchParams.get('search')).toBe('hair'));
+    expect(listRequests).toHaveLength(before + 1);
   });
 });
 
 // =====================================================================
 // ARCHIVE / RESTORE
 // =====================================================================
+const chooseAction = async (user, action) => {
+  await user.click(screen.getByRole('button', { name: /^Actions for/ }));
+  await user.click(await screen.findByRole('menuitem', { name: action }));
+};
+
 describe('archive and restore', () => {
   it('archives rather than hard-deleting, and warns that the post is live', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Best Hair Spa in Delhi');
 
-    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await chooseAction(user, 'Archive');
     const dialog = await answerConfirm(user, /Archive/, /^archive/i);
 
     await waitFor(() => expect(mutations).toHaveLength(1));
@@ -228,7 +226,7 @@ describe('archive and restore', () => {
     renderPage();
     await screen.findByText('Best Hair Spa in Delhi');
 
-    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await chooseAction(user, 'Archive');
     await answerConfirm(user, /Archive/, 'Cancel');
 
     expect(mutations).toHaveLength(0);
@@ -240,7 +238,7 @@ describe('archive and restore', () => {
     renderPage();
     await screen.findByText('Best Hair Spa in Delhi');
 
-    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    await chooseAction(user, 'Restore as draft');
 
     await waitFor(() => expect(mutations).toHaveLength(1));
     expect(mutations[0]).toMatchObject({ method: 'PUT', id: 'p1', body: { status: 'draft' } });
@@ -257,7 +255,7 @@ describe('archive and restore', () => {
     renderPage();
     await screen.findByText('Best Hair Spa in Delhi');
 
-    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await chooseAction(user, 'Archive');
     await answerConfirm(user, /Archive/, /^archive/i);
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Blog post not found'));
@@ -282,6 +280,6 @@ describe('navigation', () => {
     const row = screen.getByText('Best Hair Spa in Delhi').closest('tr');
     expect(within(row).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'View' })).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /^Actions for/ })).toBeInTheDocument();
   });
 });

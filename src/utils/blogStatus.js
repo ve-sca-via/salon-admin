@@ -8,13 +8,8 @@
  *
  * Shared by the blog list and the editor header.
  */
-export const describeStatus = (post) => {
-  if (!post || post.status === 'draft') return { label: 'Draft', variant: 'default' };
-  if (post.status === 'archived') return { label: 'Archived', variant: 'danger' };
-  if (post.published_at && new Date(post.published_at) > new Date()) {
-    return { label: 'Scheduled', variant: 'warning' };
-  }
-  return { label: 'Live', variant: 'success' };
+export const blogStatus = (post) => {
+  if (!post || post.status === 'draft') return 'draft';
+  if (post.status === 'archived') return 'archived';
+  return post.published_at && new Date(post.published_at) > new Date() ? 'scheduled' : 'live';
 };
-
-export default describeStatus;

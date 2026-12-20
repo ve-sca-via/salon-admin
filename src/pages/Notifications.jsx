@@ -15,11 +15,12 @@ import { Clock, Trash2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
 
-import { Badge } from '../components/common/Badge';
+import { StatusBadge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Input } from '../components/common/FormElements';
+import { FilterChips } from '../components/common/FilterChips';
 import { ErrorState } from '../components/common/ErrorState';
 import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
@@ -27,7 +28,7 @@ import { Pagination } from '../components/common/Pagination';
 import { CampaignEditor } from '../components/notifications/CampaignEditor';
 import { describeFilters } from '../components/notifications/audienceFilters';
 import { inQuietHours, personalise } from '../components/notifications/notificationText';
-import { useGetAllSalonsQuery } from '../services/api/salonApi';
+import { useGetSalonDirectoryQuery } from '../services/api/salonApi';
 import {
   useDeleteCampaignMutation,
   useGetCampaignsQuery,
@@ -39,16 +40,9 @@ import {
 } from '../services/api/notificationApi';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { IST, formatDateTime } from '../utils/format';
 
 const PAGE_SIZE = 20;
-
-const STATUS = {
-  draft: { label: 'Draft', variant: 'default' },
-  scheduled: { label: 'Scheduled', variant: 'info' },
-  sending: { label: 'Sending…', variant: 'warning' },
-  sent: { label: 'Sent', variant: 'success' },
-  failed: { label: 'Failed', variant: 'danger' },
-};
 
 const FILTERS = [
   { value: '', label: 'All' },
@@ -69,17 +63,7 @@ const ACTION_LABEL = {
   order: 'Opens an order',
 };
 
-
-const formatWhen = (iso) =>
-  iso
-    ? new Date(iso).toLocaleString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZone: 'Asia/Kolkata',
-      })
-    : '';
+const formatWhen = (iso) => `${formatDateTime(iso, IST)} IST`;
 
 const pad = (n) => String(n).padStart(2, '0');
 const toLocalInput = (d) =>
@@ -121,7 +105,7 @@ const Notifications = () => {
   const anySending = campaigns.some((c) => c.status === 'sending');
   useEffect(() => setPollMs(anySending ? 3000 : 0), [anySending]);
 
-  const { data: salonsData } = useGetAllSalonsQuery({ limit: 200 });
+  const { data: salonsData } = useGetSalonDirectoryQuery();
   const salons = useMemo(() => salonsData?.data || [], [salonsData]);
   const salonNameById = useMemo(() => Object.fromEntries(salons.map((s) => [s.id, s.business_name])), [salons]);
 
@@ -177,7 +161,7 @@ const Notifications = () => {
     if (scheduleProblem) return;
     try {
       await scheduleCampaign({ campaignId: scheduling.campaign.id, scheduledAt: scheduleDate.toISOString() }).unwrap();
-      toast.success(`Scheduled for ${formatWhen(scheduleDate.toISOString())} IST`);
+      toast.success(`Scheduled for ${formatWhen(scheduleDate.toISOString())}`);
       setScheduling(null);
     } catch (err) {
       fail(err, "Couldn't schedule the notification");
@@ -231,25 +215,21 @@ const Notifications = () => {
         }
       />
 
-      <div className="chip-row" data-scroll-x role="tablist">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value || 'all'}
-            aria-selected={status === f.value}
-            className={`rounded-full px-3 py-1 max-lg:min-h-9 text-sm ${
-              status === f.value ? 'bg-orange-500 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
-            }`}
-            onClick={() => {
-              setStatus(f.value);
-              setPage(1);
-            }}
-            role="tab"
-            type="button"
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      {quietNow ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          It's quiet hours (10 PM – 8 AM IST): notifications can't be sent right now, but you can schedule them.
+        </p>
+      ) : null}
+
+      <FilterChips
+        label="Filter by status"
+        options={FILTERS}
+        value={status}
+        onChange={(value) => {
+          setStatus(value);
+          setPage(1);
+        }}
+      />
 
       <Card>
         {isLoading ? (
@@ -268,7 +248,6 @@ const Notifications = () => {
         ) : (
           <ul className="divide-y divide-gray-100">
             {campaigns.map((c) => {
-              const s = STATUS[c.status] || { label: c.status, variant: 'default' };
               return (
                 <li key={c.id} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 lg:flex-row lg:items-start lg:p-4" data-testid="campaign-row">
                   {c.image_url ? (
@@ -277,18 +256,16 @@ const Notifications = () => {
                   <div className="min-w-0 flex-1 wrap-anywhere">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-gray-900">{personalise(c.title)}</span>
-                      <Badge size="sm" variant={s.variant}>
-                        {s.label}
-                      </Badge>
+                      <StatusBadge size="sm" status={c.status} />
                     </div>
                     <p className="mt-0.5 line-clamp-2 text-sm text-gray-600">{personalise(c.body)}</p>
                     <p className="mt-1 text-xs text-gray-500">
                       {describeFilters(c.filters, salonNameById)} · {ACTION_LABEL[c.action?.type] || 'Opens the app'}
                     </p>
-                    <p className="mt-0.5 text-xs text-gray-400">
-                      {c.status === 'scheduled' && `Goes out ${formatWhen(c.scheduled_at)} IST`}
-                      {c.status === 'sent' && `Sent ${formatWhen(c.sent_at)} IST`}
-                      {(c.status === 'draft' || c.status === 'failed') && `Created ${formatWhen(c.created_at)} IST`}
+                    <p className="mt-0.5 text-xs text-gray-600">
+                      {c.status === 'scheduled' && `Goes out ${formatWhen(c.scheduled_at)}`}
+                      {c.status === 'sent' && `Sent ${formatWhen(c.sent_at)}`}
+                      {(c.status === 'draft' || c.status === 'failed') && `Created ${formatWhen(c.created_at)}`}
                       {c.status === 'sending' && 'Sending now…'}
                     </p>
                     {c.status === 'failed' && c.last_error ? (
@@ -296,6 +273,7 @@ const Notifications = () => {
                     ) : null}
                     <Stats campaign={c} />
                   </div>
+                  <div className="shrink-0 space-y-1.5">
                   <div className="flex items-center gap-1.5 max-lg:*:flex-1 max-lg:*:whitespace-nowrap max-lg:*:px-2 lg:flex-wrap lg:justify-end">
                     {editable(c) ? (
                       <Button onClick={() => setEditor({ open: true, campaign: c, seed: null })} size="sm" variant="outline">
@@ -312,7 +290,6 @@ const Notifications = () => {
                           disabled={quietNow}
                           onClick={() => openSendConfirm(c)}
                           size="sm"
-                          title={quietNow ? 'Quiet hours: 10 PM – 8 AM IST. Schedule it instead.' : undefined}
                         >
                           Send now
                         </Button>
@@ -343,6 +320,10 @@ const Notifications = () => {
                       </div>
                     ) : null}
                   </div>
+                  {c.status === 'draft' && quietNow ? (
+                    <p className="text-xs text-gray-600 lg:text-right">Can't send until 8 AM IST. Use ⋮ to schedule it.</p>
+                  ) : null}
+                  </div>
                 </li>
               );
             })}
@@ -353,12 +334,6 @@ const Notifications = () => {
           pagination={{ currentPage: page, pageSize: PAGE_SIZE, totalCount: data?.total || 0 }}
         />
       </Card>
-
-      {quietNow ? (
-        <p className="text-xs text-gray-500">
-          It's quiet hours (10 PM – 8 AM IST): notifications can't be sent right now, but you can schedule them.
-        </p>
-      ) : null}
 
       <CampaignEditor
         campaign={editor.campaign}
@@ -431,7 +406,7 @@ const Notifications = () => {
             {scheduleProblem ? (
               <p className="text-sm text-red-600">{scheduleProblem}</p>
             ) : (
-              <p className="text-sm text-gray-600">Goes out {formatWhen(scheduleDate.toISOString())} IST.</p>
+              <p className="text-sm text-gray-600">Goes out {formatWhen(scheduleDate.toISOString())}.</p>
             )}
             <p className="text-xs text-gray-500">Not between 10 PM and 8 AM IST. Up to 90 days ahead.</p>
           </div>

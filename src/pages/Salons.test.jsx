@@ -69,7 +69,7 @@ describe('Salons (admin)', () => {
     expect(pages).toEqual([{ offset: 0, limit: 200 }, { offset: 200, limit: 200 }]);
     expect(screen.getAllByText(/250/).length).toBeGreaterThan(0);
 
-    await user.type(screen.getByPlaceholderText(/search/i), 'Studio 249');
+    await user.type(screen.getByLabelText('Search salons'), 'Studio 249');
     expect(await screen.findByText('Studio 249')).toBeInTheDocument();
   });
 

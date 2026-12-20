@@ -10,10 +10,11 @@ import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
+import { DetailList, DetailSection, PhoneLink } from '../components/common/DetailList';
+import { SearchInput } from '../components/common/SearchInput';
 import { Table } from '../components/common/Table';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge, StatusBadge } from '../components/common/Badge';
-import { format } from 'date-fns';
 import { toast } from 'react-toastify';
 import { usePagination } from '../hooks/usePagination';
 import { paginateClient, buildTablePagination } from '../utils/pagination';
@@ -66,6 +67,30 @@ const EVENT_LABELS = {
 };
 
 const SOURCE_LABELS = { admin: 'Admin', delivery_webhook: 'Courier', system: 'System' };
+
+const BUYER_TYPES = {
+  vendor: { variant: 'success', label: 'Vendor' },
+  regular_buyer: { variant: 'primary', label: 'Regular Buyer' },
+  relationship_manager: { variant: 'info', label: 'RM' },
+  admin: { variant: 'danger', label: 'Admin' },
+  customer: { variant: 'default', label: 'User' },
+};
+
+const BuyerBadge = ({ role }) => {
+  const { variant, label } = BUYER_TYPES[role] || BUYER_TYPES.customer;
+  return <Badge variant={variant} size="sm">{label}</Badge>;
+};
+
+const ShippingAddress = ({ address }) => {
+  if (!address || typeof address !== 'object') return address || '—';
+  const place = [address.city, address.state].filter(Boolean).join(', ');
+  return (
+    <>
+      {[address.street, [place, address.postal_code].filter(Boolean).join(' '), address.country].filter(Boolean).join('\n')}
+      {address.phone && <span className="block">Contact: <PhoneLink phone={address.phone} /></span>}
+    </>
+  );
+};
 
 const EMPTY_SHIPMENT = { courier_name: '', tracking_number: '', tracking_url: '' };
 
@@ -124,7 +149,7 @@ export const ProductOrders = () => {
 
   const confirmCancel = () => {
     const isPaid = selectedOrder.payment_status === 'completed';
-    const amount = `₹${selectedOrder.total_amount.toLocaleString('en-IN')}`;
+    const amount = formatINR(selectedOrder.total_amount);
     return confirm({
       title: `Cancel order ${selectedOrder.order_number}?`,
       message: `Order ${selectedOrder.order_number} for ${amount} will be cancelled. This cannot be undone.`,
@@ -258,12 +283,12 @@ export const ProductOrders = () => {
           <StatusBadge status={row.status} />
           {isRefundOwed(row) && (
             <div className="mt-1">
-              <Badge variant="danger" size="sm">Refund needed</Badge>
+              <StatusBadge status="refund_needed" size="sm" />
             </div>
           )}
           {row.payment_status === 'refunded' && (
             <div className="mt-1">
-              <Badge variant="default" size="sm">Refunded</Badge>
+              <StatusBadge status="refunded" size="sm" />
             </div>
           )}
           {row.tracking_number && (
@@ -279,17 +304,6 @@ export const ProductOrders = () => {
       title: (row) => [row.profiles?.full_name, row.profiles?.phone].filter(Boolean).join(', '),
       cell: (row) => {
         const profile = row.profiles || {};
-        const role = profile.user_role || 'customer';
-
-        const roleConfig = {
-          vendor: { variant: 'success', label: 'Vendor' },
-          regular_buyer: { variant: 'primary', label: 'Regular Buyer' },
-          relationship_manager: { variant: 'info', label: 'RM' },
-          admin: { variant: 'danger', label: 'Admin' },
-          customer: { variant: 'default', label: 'User' },
-        };
-
-        const config = roleConfig[role] || roleConfig.customer;
 
         return (
           <div className="flex items-center gap-3">
@@ -301,7 +315,7 @@ export const ProductOrders = () => {
                 {profile.phone || 'N/A'}
               </div>
             </div>
-            <Badge variant={config.variant} size="sm">{config.label}</Badge>
+            <BuyerBadge role={profile.user_role} />
           </div>
         );
       },
@@ -333,13 +347,12 @@ export const ProductOrders = () => {
 
       <Card flush>
         <div className="mb-3 flex gap-2 md:gap-4 lg:mb-6">
-          <Input
-            type="search"
-            aria-label="Search orders"
+          <SearchInput
+            label="Search orders"
             placeholder="Order number, name or phone"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="md:max-w-96"
+            onChange={setSearch}
+            className="flex-1 md:max-w-96"
           />
           <div className="w-36 shrink-0 md:w-52">
           <Select
@@ -395,50 +408,20 @@ export const ProductOrders = () => {
       >
         {selectedOrder && (
           <div className="space-y-4 lg:space-y-6">
-            <div className="info-grid">
-              <div>
-                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider">Customer Info</h4>
-                <div className="flex flex-wrap items-center gap-x-2 mt-1">
-                  <p className="text-sm font-semibold">{selectedOrder.profiles?.full_name}</p>
-                  {selectedOrder.profiles?.user_role && (
-                    <Badge
-                      variant={
-                        selectedOrder.profiles.user_role === 'vendor' ? 'success' :
-                        selectedOrder.profiles.user_role === 'regular_buyer' ? 'primary' :
-                        selectedOrder.profiles.user_role === 'relationship_manager' ? 'info' :
-                        selectedOrder.profiles.user_role === 'admin' ? 'danger' : 'default'
-                      }
-                      size="sm"
-                    >
-                      {selectedOrder.profiles.user_role === 'customer' ? 'User' : selectedOrder.profiles.user_role.replace('_', ' ')}
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-sm text-gray-600">{selectedOrder.profiles?.phone}</p>
-              </div>
-              <div>
-                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider">Shipping Address</h4>
-                <div className="mt-1 text-sm text-gray-600">
-                  {typeof selectedOrder.shipping_address === 'object' && selectedOrder.shipping_address !== null ? (
-                    <>
-                      <p>{selectedOrder.shipping_address.street || ''}</p>
-                      <p>
-                        {selectedOrder.shipping_address.city || ''}, {selectedOrder.shipping_address.state || ''} {selectedOrder.shipping_address.postal_code || ''}
-                      </p>
-                      <p>{selectedOrder.shipping_address.country || ''}</p>
-                      {selectedOrder.shipping_address.phone && (
-                        <p className="mt-1 text-xs text-gray-500 italic">Contact: {selectedOrder.shipping_address.phone}</p>
-                      )}
-                    </>
-                  ) : (
-                    <p className="whitespace-pre-wrap">{selectedOrder.shipping_address || 'N/A'}</p>
-                  )}
-                </div>
-              </div>
-            </div>
+            <DetailSection title="Customer and delivery">
+              <DetailList
+                rows={[
+                  ['Customer', selectedOrder.profiles?.full_name],
+                  ['Account type', <BuyerBadge key="type" role={selectedOrder.profiles?.user_role} />],
+                  ['Phone', selectedOrder.profiles?.phone && <PhoneLink phone={selectedOrder.profiles.phone} />],
+                  ['Ordered', formatDateTime(selectedOrder.created_at)],
+                  ['Shipping address', <ShippingAddress key="address" address={selectedOrder.shipping_address} />, { wide: true }],
+                ]}
+              />
+            </DetailSection>
 
             <div>
-              <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Order Items</h4>
+              <h3 className="mb-2 text-base font-semibold text-gray-900 sm:mb-3 sm:text-lg">Order items</h3>
               <div className="border rounded-lg overflow-hidden">
                 <table className="min-w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
@@ -454,15 +437,15 @@ export const ProductOrders = () => {
                       <tr key={index}>
                         <td className="px-2 sm:px-4 py-2 text-sm text-gray-900 wrap-anywhere">{item.product_name}</td>
                         <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">{item.quantity}</td>
-                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">₹{item.unit_price}</td>
-                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">₹{item.total_price}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">{formatINR(item.unit_price)}</td>
+                        <td className="px-2 sm:px-4 py-2 text-sm text-right text-gray-900">{formatINR(item.total_price)}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot className="bg-gray-50">
                     <tr>
                       <td colSpan="3" className="px-2 sm:px-4 py-2 text-right text-sm font-bold">Total Amount</td>
-                      <td className="px-2 sm:px-4 py-2 text-right text-sm font-bold">₹{selectedOrder.total_amount}</td>
+                      <td className="px-2 sm:px-4 py-2 text-right text-sm font-bold">{formatINR(selectedOrder.total_amount)}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -535,7 +518,7 @@ export const ProductOrders = () => {
             {isRefundOwed(selectedOrder) && (
               <div className="rounded-md border border-red-200 bg-red-50 p-3 sm:p-4 space-y-3 wrap-anywhere">
                 <div>
-                  <h4 className="text-sm font-semibold text-red-800">Refund needed: ₹{selectedOrder.total_amount}</h4>
+                  <h4 className="text-sm font-semibold text-red-800">Refund needed: {formatINR(selectedOrder.total_amount)}</h4>
                   <p className="mt-1 text-xs text-red-700">
                     This order was cancelled but its payment went through
                     {selectedOrder.razorpay_payment_id && ` (${selectedOrder.razorpay_payment_id})`}.
@@ -565,13 +548,13 @@ export const ProductOrders = () => {
 
             {events.length > 0 && (
               <div>
-                <h4 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Timeline</h4>
+                <h3 className="mb-2 text-base font-semibold text-gray-900 sm:mb-3 sm:text-lg">Timeline</h3>
                 <ol className="space-y-2 wrap-anywhere border-l border-gray-200 pl-4">
                   {events.map((e) => (
                     <li key={e.id} className="text-sm">
                       <div className="text-gray-900">{describeEvent(e)}</div>
                       <div className="text-xs text-gray-500">
-                        {format(new Date(e.created_at), 'dd MMM yyyy, HH:mm')} · {SOURCE_LABELS[e.source] || e.source}
+                        {formatDateTime(e.created_at)} · {SOURCE_LABELS[e.source] || e.source}
                         {e.note && ` · ${e.note}`}
                       </div>
                     </li>

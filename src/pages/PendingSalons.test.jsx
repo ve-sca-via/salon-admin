@@ -83,7 +83,7 @@ describe('PendingSalons', () => {
     expect(standard).toHaveTextContent(/link is emailed/);
     expect(approvals).toEqual([]);
 
-    await user.type(screen.getByLabelText(/Custom Registration Fee/), '1500');
+    await user.type(screen.getByLabelText(/Custom registration fee/), '1500');
     await user.click(screen.getByRole('button', { name: 'Approve Salon' }));
     const custom = await answerConfirm(user, 'Approve Request 0?', 'Approve salon');
     expect(custom).toHaveTextContent('₹1,500 (custom)');
@@ -105,11 +105,34 @@ describe('PendingSalons', () => {
     const user = userEvent.setup();
     renderPage(<PendingSalons />, [salonApi]);
     await user.click(await screen.findByRole('button', { name: 'Review' }));
-    await user.type(screen.getByLabelText(/Custom Registration Fee/), '1500');
-    await user.type(screen.getByLabelText(/Approval Notes/), 'Looks good');
+    await user.type(screen.getByLabelText(/Custom registration fee/), '1500');
+    await user.type(screen.getByLabelText(/Approval notes/), 'Looks good');
     await user.click(screen.getByRole('button', { name: 'Reject' }));
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByLabelText(/Custom Registration Fee/)).toHaveValue(1500);
-    expect(screen.getByLabelText(/Approval Notes/)).toHaveValue('Looks good');
+    expect(screen.getByLabelText(/Custom registration fee/)).toHaveValue(1500);
+    expect(screen.getByLabelText(/Approval notes/)).toHaveValue('Looks good');
+  });
+
+  it('lists submitted fields it has no section for, as readable rows', async () => {
+    const user = userEvent.setup();
+    requests = [
+      {
+        ...request(0),
+        documents: {
+          business_hours: { monday: '9 AM - 6 PM', sunday: 'Closed' },
+          parking_notes: { level: 'B2', is_free: true },
+          current_step: 4,
+        },
+      },
+    ];
+    renderPage(<PendingSalons />, [salonApi]);
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Parking Notes');
+    expect(dialog).toHaveTextContent('Level:B2');
+    expect(dialog).toHaveTextContent('Is Free:Yes');
+    expect(dialog).toHaveTextContent('SundayClosed');
+    expect(dialog).not.toHaveTextContent('Current Step');
+    expect(dialog).not.toHaveTextContent('{');
   });
 });

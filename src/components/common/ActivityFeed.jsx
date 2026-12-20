@@ -1,4 +1,5 @@
 import { formatDistanceToNow } from 'date-fns';
+import { formatINR } from '../../utils/format';
 import { ErrorState } from './ErrorState';
 import { getApiErrorMessage } from '../../utils/apiErrorMessage';
 
@@ -153,7 +154,7 @@ const getActivityDescription = (activity) => {
       return `Updated system config: ${activity.entity_id || 'setting'}`;
     
     case 'payment_confirmed':
-      return `Payment confirmed: ₹${details?.amount || 0}`;
+      return `Payment confirmed: ${formatINR(details?.amount || 0)}`;
     
     case 'rm_assigned':
       return `Assigned RM ${details?.rm_name || 'Unknown'} to ${details?.salon_name || 'salon'}`;

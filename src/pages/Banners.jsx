@@ -26,7 +26,7 @@ import { Input } from '../components/common/FormElements';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { ErrorState } from '../components/common/ErrorState';
-import { Badge } from '../components/common/Badge';
+import { StatusBadge } from '../components/common/Badge';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
@@ -293,7 +293,7 @@ const Banners = () => {
                     <div className="text-xs text-blue-600 truncate mt-0.5" title={banner.link_url}>{banner.link_url}</div>
                   )}
                   <div className="mt-1">
-                    <Badge variant={banner.is_active ? 'success' : 'default'}>{banner.is_active ? 'Showing' : 'Hidden'}</Badge>
+                    <StatusBadge status={banner.is_active ? 'active' : 'inactive'} label={banner.is_active ? 'Showing' : 'Hidden'} />
                   </div>
                 </div>
 

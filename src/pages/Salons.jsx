@@ -14,18 +14,19 @@ import { Modal } from '../components/common/Modal';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
-import { Badge } from '../components/common/Badge';
+import { Badge, StatusBadge } from '../components/common/Badge';
+import { DetailList, DetailSection } from '../components/common/DetailList';
+import { FilterChips } from '../components/common/FilterChips';
+import { Input } from '../components/common/FormElements';
+import { SearchInput } from '../components/common/SearchInput';
 import { Dropdown, DropdownItem, DropdownDivider, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
-import { AgreementButton } from '../components/salons/AgreementButton';
+import { SalonBasics, SalonDocuments, SalonFacilities, SalonHours } from '../components/salons/SalonDetails';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDateTime, formatINR } from '../utils/format';
 import { listState } from '../utils/listState';
-import {
-  CheckCircle, XCircle, AlertCircle, Star, ExternalLink,
-  Phone, Mail, User, Users, Eye,
-  Power, Shield, Calendar, Search, Send
-} from 'lucide-react';
+import { ExternalLink, Mail, Power, Send, Shield } from 'lucide-react';
 import { displayEmail } from '../utils/displayEmail';
 
 const NAME_WIDTH = 'clamp(9rem, 16vw, 22rem)';
@@ -131,27 +132,17 @@ const Salons = () => {
     if (!salonsData?.data) return {
       total: 0,
       active: 0,
-      verified: 0,
-      paid: 0,
       needsVerification: 0,
       needsPayment: 0,
-      avgRating: 0,
     };
     
     const salons = salonsData.data;
     
-    // Calculate average rating safely
-    const totalRating = salons.reduce((sum, s) => sum + (s.average_rating || 0), 0);
-    const avgRating = salons.length > 0 ? totalRating / salons.length : 0;
-    
     return {
       total: salons.length,
       active: salons.filter(s => s.is_active).length,
-      verified: salons.filter(s => s.is_verified).length,
-      paid: salons.filter(s => s.registration_fee_paid).length,
       needsVerification: salons.filter(s => !s.is_verified).length,
       needsPayment: salons.filter(s => !s.registration_fee_paid).length,
-      avgRating: avgRating,
     };
   }, [salonsData]);
 
@@ -253,7 +244,7 @@ const Salons = () => {
       toast.success(
         value === null
           ? 'Custom fee cleared - this account now uses the default registration fee'
-          : `Custom registration fee set to ₹${value}`
+          : `Custom registration fee set to ${formatINR(value)}`
       );
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Failed to update custom fee'));
@@ -305,26 +296,8 @@ const Salons = () => {
       accessor: 'status',
       cell: (salon) => (
         <div className="flex flex-col gap-1">
-          <Badge 
-            variant={salon.is_active ? 'success' : 'default'}
-            className="w-fit"
-          >
-            {salon.is_active ? '● Active' : '○ Inactive'}
-          </Badge>
-          <Badge 
-            variant={salon.is_verified ? 'success' : 'warning'}
-            className="w-fit"
-          >
-            {salon.is_verified ? (
-              <span className="flex items-center gap-1">
-                <Shield className="w-3 h-3" /> Verified
-              </span>
-            ) : (
-              <span className="flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" /> Not Verified
-              </span>
-            )}
-          </Badge>
+          <StatusBadge status={salon.is_active ? 'active' : 'inactive'} className="w-fit" />
+          <StatusBadge status={salon.is_verified ? 'verified' : 'not_verified'} className="w-fit" />
         </div>
       )
     },
@@ -332,20 +305,7 @@ const Salons = () => {
       header: 'Payment',
       accessor: 'registration_fee_paid',
       cell: (salon) => (
-        <Badge 
-          variant={salon.registration_fee_paid ? 'success' : 'danger'}
-          className="w-fit"
-        >
-          {salon.registration_fee_paid ? (
-            <span className="flex items-center gap-1">
-              <CheckCircle className="w-3 h-3" /> Paid
-            </span>
-          ) : (
-            <span className="flex items-center gap-1">
-              <XCircle className="w-3 h-3" /> Unpaid
-            </span>
-          )}
-        </Badge>
+        <StatusBadge status={salon.registration_fee_paid ? 'paid' : 'unpaid'} className="w-fit" />
       )
     },
     {
@@ -422,10 +382,10 @@ const Salons = () => {
   };
 
   const tabs = [
-    { id: 'all', label: 'All Salons', count: stats.total },
-    { id: 'needs_verification', label: 'Needs Verification', count: stats.needsVerification },
-    { id: 'needs_payment', label: 'Needs Payment', count: stats.needsPayment },
-    { id: 'inactive', label: 'Inactive', count: stats.total - stats.active },
+    { value: 'all', label: 'All Salons', count: stats.total },
+    { value: 'needs_verification', label: 'Needs Verification', count: stats.needsVerification },
+    { value: 'needs_payment', label: 'Needs Payment', count: stats.needsPayment },
+    { value: 'inactive', label: 'Inactive', count: stats.total - stats.active },
   ];
 
   return (
@@ -436,41 +396,20 @@ const Salons = () => {
       {/* Tabs & Search */}
       <Card className="lg:p-4">
         <div className="flex flex-col lg:flex-row gap-3 lg:gap-4 items-start lg:items-center justify-between">
-          {/* Tabs */}
-          <div className="chip-row w-full lg:w-auto" data-scroll-x>
-            {tabs.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-2 lg:px-4 rounded-lg text-sm font-medium transition-colors ${
-                  activeTab === tab.id
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                {tab.label}
-                {tab.count > 0 && (
-                  <span className={`ml-2 px-2 py-0.5 rounded-full text-xs ${
-                    activeTab === tab.id ? 'bg-indigo-700' : 'bg-gray-200'
-                  }`}>
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {/* Search */}
-          <div className="relative w-full lg:w-64">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search salons..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-            />
-          </div>
+          <FilterChips
+            label="Show"
+            options={tabs}
+            value={activeTab}
+            onChange={setActiveTab}
+            className="w-full lg:w-auto"
+          />
+          <SearchInput
+            label="Search salons"
+            placeholder="Name, email, phone or city"
+            value={searchQuery}
+            onChange={setSearchQuery}
+            className="w-full lg:w-72"
+          />
         </div>
       </Card>
 
@@ -495,365 +434,100 @@ const Salons = () => {
         size="xl"
         initialFocus="dialog"
         isBusy={isChangingStatus}
+        footer={selectedSalon && (
+          <div className="form-actions">
+            {isListed(selectedSalon) && (
+              <a
+                href={salonUrl(selectedSalon)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 border-gray-300 px-4 text-gray-700 hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 sm:mr-auto"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden />
+                Visit
+              </a>
+            )}
+            <Button
+              variant="outline"
+              onClick={async () => {
+                if (await handleToggleVerification(selectedSalon)) setIsDetailModalOpen(false);
+              }}
+              disabled={isChangingStatus}
+            >
+              {selectedSalon.is_verified ? 'Unverify' : 'Verify'}
+            </Button>
+            <Button
+              variant={selectedSalon.is_active ? 'danger' : 'primary'}
+              onClick={async () => {
+                if (await handleToggleActive(selectedSalon)) setIsDetailModalOpen(false);
+              }}
+              disabled={isChangingStatus}
+            >
+              {selectedSalon.is_active ? 'Deactivate' : 'Activate'}
+            </Button>
+          </div>
+        )}
       >
         {selectedSalon && (
           <div className="space-y-4 lg:space-y-6">
-            {/* Basic Information */}
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Basic Information</h3>
-              <div className="info-grid bg-gray-50 p-3 sm:p-4 rounded-lg">
-                <div>
-                  <p className="text-sm text-gray-600">Business Name</p>
-                  <p className="font-medium">{selectedSalon.business_name}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Business Type</p>
-                  <p className="font-medium capitalize">{selectedSalon.business_type?.replace(/_/g, ' ') || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Owner Name</p>
-                  <p className="font-medium">{selectedSalon.owner_name || selectedSalon.profiles?.full_name || 'N/A'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Owner Email</p>
-                  <p className="font-medium">{selectedSalon.owner_email || selectedSalon.email}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Owner Phone</p>
-                  <p className="font-medium">{selectedSalon.owner_phone || selectedSalon.phone}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Location</p>
-                  <p className="font-medium">{selectedSalon.city}, {selectedSalon.state} {selectedSalon.pincode}</p>
-                </div>
-                {selectedSalon.latitude && selectedSalon.longitude && (
-                  <div className="col-span-2">
-                    <p className="text-sm text-gray-600">Coordinates</p>
-                    <p className="font-medium text-xs flex flex-wrap items-center gap-x-2">
-                      <span>📍 {selectedSalon.latitude.toFixed(6)}, {selectedSalon.longitude.toFixed(6)}</span>
-                      <a 
-                        href={`https://www.google.com/maps?q=${selectedSalon.latitude},${selectedSalon.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="py-2 text-blue-600 hover:underline"
-                      >
-                        View on Map →
-                      </a>
-                    </p>
-                  </div>
-                )}
-                <div className="col-span-2">
-                  <p className="text-sm text-gray-600">Address</p>
-                  <p className="font-medium">
-                    {selectedSalon.address_line1 && `${selectedSalon.address_line1}, `}
-                    {selectedSalon.address_line2 && `${selectedSalon.address_line2}, `}
-                    {selectedSalon.business_address || `${selectedSalon.city}, ${selectedSalon.state} ${selectedSalon.pincode}`}
-                  </p>
-                </div>
-              </div>
-            </div>
+            <SalonBasics salon={selectedSalon} />
+            <SalonDocuments salon={selectedSalon} agreement={selectedSalon.agreement_document_url} />
+            <SalonHours hours={selectedSalon.documents?.business_hours} />
+            <SalonFacilities facilities={selectedSalon.facilities || selectedSalon.documents?.facilities} />
 
-            {/* Legal & Compliance */}
-            {(selectedSalon.gst_number || selectedSalon.pan_number || selectedSalon.business_license) && (
-              <div>
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Legal & Compliance</h3>
-                <div className="info-grid bg-green-50 p-3 sm:p-4 rounded-lg">
-                  {selectedSalon.gst_number && (
-                    <div>
-                      <p className="text-sm text-gray-600">GST Number</p>
-                      <p className="font-mono font-medium">{selectedSalon.gst_number}</p>
-                    </div>
-                  )}
-                  {selectedSalon.pan_number && (
-                    <div>
-                      <p className="text-sm text-gray-600">PAN Number</p>
-                      <p className="font-mono font-medium">{selectedSalon.pan_number}</p>
-                    </div>
-                  )}
-                  {selectedSalon.business_license && (
-                    <div>
-                      <p className="text-sm text-gray-600 mb-1">Business License</p>
-                      <a 
-                        href={selectedSalon.business_license} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:underline text-sm flex items-center gap-1"
-                      >
-                        📄 View Document →
-                      </a>
-                    </div>
-                  )}
-                </div>
+            <DetailSection title="Status">
+              <div className="flex flex-wrap gap-2 rounded-lg bg-gray-50 p-3 sm:p-4">
+                <StatusBadge status={selectedSalon.is_active ? 'active' : 'inactive'} />
+                <StatusBadge status={selectedSalon.is_verified ? 'verified' : 'not_verified'} />
+                <StatusBadge
+                  status={selectedSalon.registration_fee_paid ? 'paid' : 'unpaid'}
+                  label={selectedSalon.registration_fee_paid ? 'Registration fee paid' : 'Registration fee unpaid'}
+                />
               </div>
-            )}
-            
-            {/* Documents & Links */}
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Documents & Links</h3>
-              <div className={`grid ${selectedSalon.is_active && selectedSalon.is_verified && selectedSalon.registration_fee_paid ? 'grid-cols-2' : 'grid-cols-1'} gap-3 sm:gap-4 bg-gray-50 p-3 sm:p-4 rounded-lg`}>
-                {selectedSalon.agreement_document_url && (
-                  <div>
-                    <p className="text-sm text-gray-600 mb-2">Agreement Document</p>
-                    <AgreementButton document={selectedSalon.agreement_document_url} />
-                  </div>
-                )}
-                {/* Only show Visit Salon if all compliance requirements are met */}
-                {isListed(selectedSalon) && (
-                  <div>
-                    <p className="text-sm text-gray-600 mb-2">Public Salon Page</p>
-                    <a
-                      href={salonUrl(selectedSalon)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 transition-colors shadow-sm"
-                    >
-                      <Eye className="w-4 h-4" />
-                      Visit Salon
-                    </a>
-                  </div>
-                )}
+              <div className="mt-4 flex items-end gap-2">
+                <Input
+                  label="Custom registration fee (₹)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={feeInput}
+                  onChange={(e) => setFeeInput(e.target.value)}
+                  placeholder={`Default (${isBuyer(selectedSalon) ? 'regular buyer' : 'vendor'} fee)`}
+                  disabled={selectedSalon.registration_fee_paid}
+                  aria-describedby="custom-fee-help"
+                />
+                <Button
+                  variant="outline"
+                  onClick={handleSaveCustomFee}
+                  disabled={savingFee || selectedSalon.registration_fee_paid}
+                >
+                  {savingFee ? 'Saving...' : 'Save fee'}
+                </Button>
               </div>
-            </div>
+              <p id="custom-fee-help" className="mt-1 text-xs text-gray-600">
+                {selectedSalon.registration_fee_paid
+                  ? 'The fee is already paid, so it can no longer be changed.'
+                  : 'Leave blank to use the platform default. Enter 0 to waive the fee for this account.'}
+              </p>
+            </DetailSection>
 
-            {/* Business Hours & Schedule */}
-            {selectedSalon.documents?.business_hours && (
-              <div>
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">📅 Business Hours</h3>
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-3 sm:p-4 rounded-lg border border-blue-200">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-                    {Object.entries(selectedSalon.documents.business_hours)
-                      .filter(([day, hours]) => hours && hours !== 'Closed')
-                      .map(([day, hours]) => (
-                        <div key={day} className="bg-white p-2 sm:p-3 rounded-lg shadow-sm border border-blue-100">
-                          <p className="text-xs font-semibold text-gray-500 uppercase mb-1">{day}</p>
-                          <p className="text-sm font-medium text-gray-900">{hours}</p>
-                        </div>
-                      ))}
-                  </div>
-                  {Object.values(selectedSalon.documents.business_hours || {}).some(h => h === 'Closed') && (
-                    <div className="mt-3 pt-3 border-t border-blue-200">
-                      <p className="text-xs text-gray-600">
-                        <span className="font-semibold">Closed:</span> {' '}
-                        {Object.entries(selectedSalon.documents.business_hours)
-                          .filter(([day, hours]) => hours === 'Closed')
-                          .map(([day]) => day)
-                          .join(', ')}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Facilities */}
-            {(() => {
-              const facilities = selectedSalon.facilities || selectedSalon.documents?.facilities;
-              if (!facilities) return null;
-              
-              const activeFacilities = Object.entries(facilities).filter(([_, isAvailable]) => isAvailable);
-              
-              if (activeFacilities.length === 0) return null;
-              
-              return (
-                <div>
-                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">🛠️ Facilities</h3>
-                  <div className="bg-teal-50 p-3 sm:p-4 rounded-lg border border-teal-200">
-                    <div className="flex flex-wrap gap-2 text-sm">
-                      {activeFacilities.map(([key]) => {
-                        const label = key.replace('facility_', '').split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-                        return (
-                          <span key={key} className="bg-white text-teal-800 px-3 py-1 rounded-full border border-teal-300 shadow-sm font-medium">
-                            ✓ {label}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Status Info */}
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Status & Compliance</h3>
-              <div className="grid grid-cols-3 gap-2 sm:gap-4">
-                <div className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-lg max-sm:flex-col max-sm:gap-1 max-sm:text-center" style={{backgroundColor: selectedSalon.is_active ? '#f0fdf4' : '#fef2f2'}}>
-                  {selectedSalon.is_active ? (
-                    <CheckCircle className="w-5 h-5 text-green-500" />
-                  ) : (
-                    <XCircle className="w-5 h-5 text-red-500" />
-                  )}
-                  <span className="text-sm font-medium">{selectedSalon.is_active ? 'Active' : 'Inactive'}</span>
-                </div>
-                <div className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-lg max-sm:flex-col max-sm:gap-1 max-sm:text-center" style={{backgroundColor: selectedSalon.is_verified ? '#f0fdf4' : '#fef9e7'}}>
-                  {selectedSalon.is_verified ? (
-                    <Shield className="w-5 h-5 text-green-500" />
-                  ) : (
-                    <AlertCircle className="w-5 h-5 text-yellow-500" />
-                  )}
-                  <span className="text-sm font-medium">{selectedSalon.is_verified ? 'Verified' : 'Not Verified'}</span>
-                </div>
-                <div className="flex min-w-0 items-center gap-2 p-2 sm:p-3 rounded-lg max-sm:flex-col max-sm:gap-1 max-sm:text-center" style={{backgroundColor: selectedSalon.registration_fee_paid ? '#f0fdf4' : '#fef2f2'}}>
-                  {selectedSalon.registration_fee_paid ? (
-                    <CheckCircle className="w-5 h-5 text-green-500" />
-                  ) : (
-                    <XCircle className="w-5 h-5 text-red-500" />
-                  )}
-                  <span className="text-sm font-medium">{selectedSalon.registration_fee_paid ? 'Payment Complete' : 'Payment Pending'}</span>
-                </div>
-              </div>
-
-              <div className="mt-4">
-                <label htmlFor="customFeeInput" className="block text-sm font-medium text-gray-700 mb-1">
-                  Custom Registration Fee
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="customFeeInput"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={feeInput}
-                    onChange={(e) => setFeeInput(e.target.value)}
-                    placeholder={`Default (${selectedSalon.salon_type === 'regular_buyer' ? 'regular buyer' : 'vendor'} fee)`}
-                    className="min-w-0 flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    disabled={selectedSalon.registration_fee_paid}
-                  />
-                  <Button
-                    size="sm"
-                    onClick={handleSaveCustomFee}
-                    disabled={savingFee || selectedSalon.registration_fee_paid}
-                  >
-                    {savingFee ? 'Saving...' : 'Save'}
-                  </Button>
-                </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  {selectedSalon.registration_fee_paid
-                    ? 'Fee already paid - can no longer be changed.'
-                    : 'Leave blank to use the platform default. Enter 0 to waive the fee for this account.'}
-                </p>
-              </div>
-            </div>
-
-            {/* Performance */}
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Performance Metrics</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <span className="text-gray-600 text-sm">Average Rating:</span>
-                  <div className="flex items-center gap-1 mt-1">
-                    <Star className="w-5 h-5 text-yellow-500 fill-yellow-500" />
-                    <span className="text-xl font-bold">{selectedSalon.average_rating?.toFixed(1) || 'N/A'}</span>
-                  </div>
-                </div>
-                <div>
-                  <span className="text-gray-600 text-sm">Total Reviews:</span>
-                  <p className="text-xl font-bold mt-1">{selectedSalon.total_reviews || 0}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Timeline */}
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Timeline</h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex flex-wrap items-center gap-x-2">
-                  <Calendar className="w-4 h-4 text-gray-400" />
-                  <span className="text-gray-600">Created:</span>
-                  <span className="font-medium">{new Date(selectedSalon.created_at).toLocaleString()}</span>
-                </div>
-                {selectedSalon.approved_at && (
-                  <div className="flex flex-wrap items-center gap-x-2">
-                    <CheckCircle className="w-4 h-4 text-green-500" />
-                    <span className="text-gray-600">Approved:</span>
-                    <span className="font-medium">{new Date(selectedSalon.approved_at).toLocaleString()}</span>
-                  </div>
-                )}
-                {selectedSalon.registration_paid_at && (
-                  <div className="flex flex-wrap items-center gap-x-2">
-                    <CheckCircle className="w-4 h-4 text-green-500" />
-                    <span className="text-gray-600">Payment Received:</span>
-                    <span className="font-medium">{new Date(selectedSalon.registration_paid_at).toLocaleString()}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Relationships - Who Submitted */}
-            {(selectedSalon.profiles || selectedSalon.rm_profiles) && (
-              <div>
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Submission Details</h3>
-                <div className="space-y-3 text-sm">
-                  {selectedSalon.rm_profiles && (
-                    <div className="p-3 bg-blue-50 rounded-lg border border-blue-100">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Users className="w-4 h-4 text-blue-600" />
-                        <span className="font-semibold text-blue-900">Added by Relationship Manager</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-gray-700">
-                        <span className="text-gray-600">RM Name:</span>
-                        <span className="font-medium">{selectedSalon.rm_profiles.profiles?.full_name || 'Unknown'}</span>
-                      </div>
-                      {selectedSalon.created_at && (
-                        <div className="flex items-center gap-2 text-gray-700 mt-1">
-                          <Calendar className="w-3 h-3 text-gray-500" />
-                          <span className="text-xs text-gray-600">
-                            Submitted on {new Date(selectedSalon.created_at).toLocaleDateString()} at {new Date(selectedSalon.created_at).toLocaleTimeString()}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {selectedSalon.profiles && (
-                    <div className="p-3 bg-purple-50 rounded-lg border border-purple-100">
-                      <div className="flex items-center gap-2 mb-2">
-                        <User className="w-4 h-4 text-purple-600" />
-                        <span className="font-semibold text-purple-900">Vendor/Owner</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-gray-700">
-                        <span className="text-gray-600">Name:</span>
-                        <span className="font-medium">{selectedSalon.profiles.full_name || 'Unknown'}</span>
-                      </div>
-                      {!selectedSalon.rm_profiles && selectedSalon.created_at && (
-                        <div className="flex items-center gap-2 text-gray-700 mt-1">
-                          <Calendar className="w-3 h-3 text-gray-500" />
-                          <span className="text-xs text-gray-600">
-                            Self-registered on {new Date(selectedSalon.created_at).toLocaleDateString()} at {new Date(selectedSalon.created_at).toLocaleTimeString()}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Action Buttons */}
-            <div className="flex gap-2 sm:gap-3 pt-4 border-t max-sm:*:px-2">
-              <Button
-                variant={selectedSalon.is_verified ? 'outline' : 'primary'}
-                onClick={async () => {
-                  if (await handleToggleVerification(selectedSalon)) setIsDetailModalOpen(false);
-                }}
-                disabled={isChangingStatus}
-                className="flex-1"
-              >
-                <Shield className="w-4 h-4 mr-2" />
-                {selectedSalon.is_verified ? 'Unverify' : 'Verify'} Salon
-              </Button>
-              
-              <Button
-                variant={selectedSalon.is_active ? 'danger' : 'success'}
-                onClick={async () => {
-                  if (await handleToggleActive(selectedSalon)) setIsDetailModalOpen(false);
-                }}
-                disabled={isChangingStatus}
-                className="flex-1"
-              >
-                <Power className="w-4 h-4 mr-2" />
-                {selectedSalon.is_active ? 'Deactivate' : 'Activate'}
-              </Button>
-            </div>
+            <DetailSection title="History">
+              <DetailList
+                rows={[
+                  ['Average rating', selectedSalon.average_rating?.toFixed(1)],
+                  ['Total reviews', selectedSalon.total_reviews || 0],
+                  (selectedSalon.rm_profiles || selectedSalon.profiles) && [
+                    'Added by',
+                    selectedSalon.rm_profiles
+                      ? `${selectedSalon.rm_profiles.profiles?.full_name || 'Unknown'} (RM)`
+                      : 'Self-registered',
+                  ],
+                  ['Created', formatDateTime(selectedSalon.created_at)],
+                  selectedSalon.approved_at && ['Approved', formatDateTime(selectedSalon.approved_at)],
+                  selectedSalon.registration_paid_at && ['Fee paid', formatDateTime(selectedSalon.registration_paid_at)],
+                ]}
+              />
+            </DetailSection>
           </div>
         )}
       </Modal>

@@ -25,38 +25,31 @@ import {
 import { Card } from '../components/common/Card';
 import { ErrorState } from '../components/common/ErrorState';
 import { PageHeader } from '../components/common/PageHeader';
-import { Badge } from '../components/common/Badge';
+import { StatusBadge } from '../components/common/Badge';
 import { PageLoader } from '../components/common/LoadingSpinner';
 import { useConfirm } from '../hooks/useConfirm';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDate } from '../utils/format';
 
 const STATUSES = [
   {
     value: 'internal',
     label: 'Internal',
-    variant: 'warning',
     help: 'Staff only. Hidden from the client, API returns 404.',
   },
   {
     value: 'enabled',
     label: 'Enabled',
-    variant: 'success',
     help: 'Live for the client. Use once they have paid.',
   },
   {
     value: 'disabled',
     label: 'Disabled',
-    variant: 'danger',
     help: 'Off for everyone, staff included. Kill switch.',
   },
 ];
 
-const statusMeta = (value) =>
-  STATUSES.find((s) => s.value === value) || {
-    label: value,
-    variant: 'default',
-    help: '',
-  };
+const statusLabel = (value) => STATUSES.find((s) => s.value === value)?.label || value;
 
 /** What to ask before a change; null when nobody loses or gains anything visible. */
 const confirmationFor = (feature, nextStatus) => {
@@ -86,12 +79,6 @@ const confirmationFor = (feature, nextStatus) => {
   return null;
 };
 
-const formatDate = (iso) => {
-  if (!iso) return null;
-  const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toLocaleDateString();
-};
-
 const FeatureFlags = () => {
   const confirm = useConfirm();
   const { data, isLoading, error, refetch } = useGetAllFeaturesQuery();
@@ -110,7 +97,7 @@ const FeatureFlags = () => {
     setPendingKey(feature.key);
     try {
       await updateStatus({ key: feature.key, status: nextStatus }).unwrap();
-      toast.success(`${feature.name} is now ${statusMeta(nextStatus).label.toLowerCase()}`);
+      toast.success(`${feature.name} is now ${statusLabel(nextStatus).toLowerCase()}`);
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Failed to update feature'));
     } finally {
@@ -144,7 +131,7 @@ const FeatureFlags = () => {
         <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
           {STATUSES.map((s) => (
             <div key={s.value} className="flex items-start gap-2">
-              <Badge variant={s.variant} size="sm">{s.label}</Badge>
+              <StatusBadge status={s.value} size="sm" />
               <p className="text-xs text-gray-600 flex-1">{s.help}</p>
             </div>
           ))}
@@ -162,9 +149,8 @@ const FeatureFlags = () => {
       ) : (
         <div className="space-y-4">
           {features.map((feature) => {
-            const meta = statusMeta(feature.status);
             const isPending = pendingKey === feature.key;
-            const enabledOn = formatDate(feature.enabled_at);
+            const enabledOn = feature.enabled_at && formatDate(feature.enabled_at);
 
             return (
               <Card key={feature.key}>
@@ -175,7 +161,7 @@ const FeatureFlags = () => {
                       <h3 className="text-base font-semibold text-gray-900">
                         {feature.name}
                       </h3>
-                      <Badge variant={meta.variant} size="sm">{meta.label}</Badge>
+                      <StatusBadge status={feature.status} size="sm" />
                       <code className="text-xs text-gray-500 break-all bg-gray-100 px-1.5 py-0.5 rounded">
                         {feature.key}
                       </code>

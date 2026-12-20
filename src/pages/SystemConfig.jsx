@@ -8,7 +8,7 @@ import {
   useDeleteSystemConfigMutation,
   useGetAvailableSystemConfigKeysQuery,
 } from '../services/api/configApi';
-import { Badge } from '../components/common/Badge';
+import { StatusBadge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Card } from '../components/common/Card';
 import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
@@ -175,7 +175,7 @@ const SettingRow = ({ config, label, onEdit, onDelete, isDeleting }) => {
         <div className="min-w-0 wrap-anywhere">
           <h3 className="text-base font-semibold text-gray-900">
             {label}{' '}
-            {!config.is_active && <Badge size="sm">Inactive</Badge>}
+            {!config.is_active && <StatusBadge status="inactive" size="sm" />}
           </h3>
           {label !== config.config_key && (
             <p className="font-mono text-xs text-gray-500">{config.config_key}</p>

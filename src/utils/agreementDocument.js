@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { openInNewTab } from './openInNewTab';
 
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
 
@@ -23,18 +24,6 @@ const getSignedUrl = async (pathOrUrl) => {
   return response.data.signedUrl;
 };
 
-/**
- * Open a salon's agreement in a new tab. The tab is opened before the signed
- * link is requested, because phones block tabs that open after a wait.
- */
-export const openAgreementDocument = async (pathOrUrl) => {
-  const tab = window.open('', '_blank');
-  if (!tab) throw new Error('Your browser blocked the new tab. Allow pop-ups for this site and try again.');
-  tab.opener = null; // the document must not be able to reach back into the admin panel
-  try {
-    tab.location.href = await getSignedUrl(pathOrUrl);
-  } catch {
-    tab.close();
-    throw new Error('Failed to load agreement document');
-  }
-};
+/** Open a salon's agreement in a new tab. */
+export const openAgreementDocument = (pathOrUrl) =>
+  openInNewTab(() => getSignedUrl(pathOrUrl), 'Failed to load agreement document');

@@ -9,7 +9,7 @@
  * Follows the same patterns as Services.jsx (Card, Table, Modal, Badge, Button)
  */
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useRef } from 'react';
 import {
   useGetAllProductsQuery,
   useGetProductCategoriesQuery,
@@ -23,13 +23,17 @@ import { Button } from '../components/common/Button';
 import { Input, Textarea } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
-import { Badge } from '../components/common/Badge';
+import { Badge, StatusBadge } from '../components/common/Badge';
+import { FilterChips } from '../components/common/FilterChips';
+import { SearchInput } from '../components/common/SearchInput';
 import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
-import { Image as ImageIcon } from 'lucide-react';
+import { Image as ImageIcon, X } from 'lucide-react';
 import { useConfirm } from '../hooks/useConfirm';
 import { usePagination } from '../hooks/usePagination';
+import { useVisibleErrors } from '../hooks/useVisibleErrors';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatINR } from '../utils/format';
 import { hasChanges } from '../utils/hasChanges';
 import { listState } from '../utils/listState';
 import { buildTablePagination } from '../utils/pagination';
@@ -58,6 +62,37 @@ const EMPTY_FORM = {
   b2b_discount_percentage: '',
 };
 
+
+const findErrors = (form) => {
+  const errors = {};
+  if (!form.name.trim()) errors.name = 'Name is required';
+  if (!form.price || parseFloat(form.price) <= 0) errors.price = 'Price must be greater than 0';
+  if (
+    form.discount_price !== '' &&
+    form.discount_price !== null &&
+    parseFloat(form.discount_price) >= parseFloat(form.price)
+  ) {
+    errors.discount_price = 'Discount price must be less than original price';
+  }
+  return errors;
+};
+
+const FEATURED_FILTERS = [
+  { label: 'All Products', value: '' },
+  { label: 'Featured', value: 'true' },
+  { label: 'Non-Featured', value: 'false' },
+];
+
+const RemoveImageButton = ({ label, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    className="absolute right-0 top-0 z-10 flex h-8 w-8 items-center justify-center rounded-bl-md bg-red-600 text-white hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+  >
+    <X className="h-4 w-4" aria-hidden />
+  </button>
+);
 
 // =====================================================
 // COMPONENT
@@ -106,12 +141,14 @@ const Products = () => {
 
   // ---- Helpers ----
   const isDirty = pendingFiles.length > 0 || hasChanges(form, initialForm);
+  const { formRef, errorProps, checkForm, reset: resetErrors } = useVisibleErrors(findErrors(form));
 
   const startForm = (values, product = null) => {
     setForm(values);
     setInitialForm(values);
     setSelectedProduct(product);
     setPendingFiles([]);
+    resetErrors();
   };
   const closeForm = () => {
     setIsCreateModalOpen(false);
@@ -217,23 +254,6 @@ const Products = () => {
     return payload;
   };
 
-  // ---- Validation ----
-  const formErrors = useMemo(() => {
-    const errs = {};
-    if (!form.name.trim()) errs.name = 'Name is required';
-    if (!form.price || parseFloat(form.price) <= 0) errs.price = 'Price must be greater than 0';
-    if (
-      form.discount_price !== '' &&
-      form.discount_price !== null &&
-      parseFloat(form.discount_price) >= parseFloat(form.price)
-    ) {
-      errs.discount_price = 'Discount price must be less than original price';
-    }
-    return errs;
-  }, [form.name, form.price, form.discount_price]);
-
-  const isFormValid = Object.keys(formErrors).length === 0 && form.name.trim() && form.price;
-
 
   // =====================================================
   // HANDLERS
@@ -262,7 +282,7 @@ const Products = () => {
   };
 
   const handleCreate = async () => {
-    if (!isFormValid) return;
+    if (!checkForm()) return;
     try {
       const newUrls = await uploadPendingFiles();
       const payload = buildPayload({ includeStock: true });
@@ -300,7 +320,7 @@ const Products = () => {
   };
 
   const handleUpdate = async () => {
-    if (!isFormValid || !selectedProduct) return;
+    if (!selectedProduct || !checkForm()) return;
     if (selectedProduct.is_active && !form.is_active && !(await confirmDeactivate(selectedProduct.name))) return;
     try {
       const newUrls = await uploadPendingFiles();
@@ -383,7 +403,7 @@ const Products = () => {
       header: 'Status',
       cell: (row) => (
         <div className="flex flex-col items-start gap-1 max-lg:flex-row max-lg:flex-wrap">
-          <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
+          <StatusBadge status={row.is_active ? 'active' : 'inactive'} />
           {row.is_featured && <Badge variant="info">Featured</Badge>}
         </div>
       ),
@@ -394,19 +414,19 @@ const Products = () => {
         <div>
           {row.discount_price != null ? (
             <>
-              <div className="font-semibold text-green-700">₹{Number(row.discount_price).toFixed(2)}</div>
-              <div className="text-xs text-gray-400 line-through">₹{Number(row.price).toFixed(2)}</div>
+              <div className="font-semibold text-green-700">{formatINR(row.discount_price)}</div>
+              <div className="text-xs text-gray-600 line-through">{formatINR(row.price)}</div>
               {row.discount_percentage != null && (
                 <span className="text-xs text-green-600 font-medium">{Number(row.discount_percentage).toFixed(0)}% off</span>
               )}
             </>
           ) : (
-            <div className="font-semibold text-gray-900">₹{Number(row.price).toFixed(2)}</div>
+            <div className="font-semibold text-gray-900">{formatINR(row.price)}</div>
           )}
           {row.b2b_discount_price != null && (
             <div className="mt-1 flex items-center gap-1">
               <span className="text-[10px] font-bold bg-blue-50 text-blue-600 px-1 rounded border border-blue-100">B2B</span>
-              <span className="text-xs font-bold text-blue-700">₹{Number(row.b2b_discount_price).toFixed(2)}</span>
+              <span className="text-xs font-bold text-blue-700">{formatINR(row.b2b_discount_price)}</span>
             </div>
           )}
         </div>
@@ -419,11 +439,15 @@ const Products = () => {
     {
       header: 'Stock',
       cell: (row) => (
-        <span
-          className={`font-medium ${row.stock_quantity <= 0 ? 'text-red-600' : row.stock_quantity <= 5 ? 'text-amber-600' : 'text-gray-700'}`}
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={`${row.stock_quantity} in stock, change stock of ${row.name}`}
+          className={row.stock_quantity <= 0 ? 'text-red-700!' : row.stock_quantity <= 5 ? 'text-amber-800!' : ''}
+          onClick={() => setStockProductId(row.id)}
         >
-          {row.stock_quantity}
-        </span>
+          {row.stock_quantity} in stock
+        </Button>
       ),
     },
     {
@@ -432,7 +456,6 @@ const Products = () => {
       cell: (row) => (
         <div className="flex items-center gap-2">
         <Button size="sm" variant="outline" onClick={() => handleOpenEdit(row)}>Edit</Button>
-        <Button size="sm" variant="outline" onClick={() => setStockProductId(row.id)}>Stock</Button>
         <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.name}`} />}>
           <DropdownItem
             label={row.is_active ? 'Deactivate' : 'Activate'}
@@ -440,7 +463,7 @@ const Products = () => {
             onClick={() => handleToggleActive(row)}
           />
           <DropdownItem
-            label={row.is_featured ? '★ Unfeature' : '☆ Feature'}
+            label={row.is_featured ? 'Unfeature' : 'Feature'}
             variant={row.is_featured ? 'default' : 'primary'}
             onClick={() => handleToggleFeatured(row)}
           />
@@ -458,7 +481,7 @@ const Products = () => {
   // =====================================================
 
   const productFormJSX = (
-    <div className="space-y-4">
+    <div ref={formRef} className="space-y-4">
       {/* Name */}
       <Input
         label="Product Name *"
@@ -466,8 +489,8 @@ const Products = () => {
         onChange={(e) => updateField('name', e.target.value)}
         placeholder="e.g., Premium Hair Serum"
         required
+        {...errorProps('name')}
       />
-      {formErrors.name && <p className="text-red-500 text-xs -mt-3">{formErrors.name}</p>}
 
       {/* Short Description */}
       <Input
@@ -488,31 +511,27 @@ const Products = () => {
 
       {/* Price / Discount */}
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <Input
-            label="Price (₹) *"
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.price}
-            onChange={(e) => updateField('price', e.target.value)}
-            placeholder="499.00"
-            required
-          />
-          {formErrors.price && <p className="text-red-500 text-xs mt-1">{formErrors.price}</p>}
-        </div>
-        <div>
-          <Input
-            label="Discount Price (₹)"
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.discount_price}
-            onChange={(e) => updateField('discount_price', e.target.value)}
-            placeholder="399.00"
-          />
-          {formErrors.discount_price && <p className="text-red-500 text-xs mt-1">{formErrors.discount_price}</p>}
-        </div>
+        <Input
+          label="Price (₹) *"
+          type="number"
+          min="0"
+          step="0.01"
+          value={form.price}
+          onChange={(e) => updateField('price', e.target.value)}
+          placeholder="499.00"
+          required
+          {...errorProps('price')}
+        />
+        <Input
+          label="Discount Price (₹)"
+          type="number"
+          min="0"
+          step="0.01"
+          value={form.discount_price}
+          onChange={(e) => updateField('discount_price', e.target.value)}
+          placeholder="399.00"
+          {...errorProps('discount_price')}
+        />
       </div>
       
       {/* B2B Price */}
@@ -569,7 +588,7 @@ const Products = () => {
               <button
                 type="button"
                 onClick={() => setStockProductId(selectedProduct.id)}
-                className="min-h-9 px-2 text-xs font-medium text-orange-600 hover:text-orange-700 underline"
+                className="min-h-9 px-2 text-xs font-medium text-orange-700 hover:text-orange-800 underline"
               >
                 Adjust
               </button>
@@ -594,21 +613,14 @@ const Products = () => {
         {(form.image_urls.filter((u) => u.trim() !== '').length > 0 || pendingFiles.length > 0) && (
           <div className="flex flex-wrap gap-3 mb-3">
             {form.image_urls.filter((u) => u.trim() !== '').map((url, index) => (
-              <div key={url + index} className="relative group w-20 h-20 rounded-lg border overflow-hidden flex-shrink-0">
+              <div key={url + index} className="relative w-20 h-20 rounded-lg border overflow-hidden flex-shrink-0">
                 <img
                   src={url}
                   alt={`Product ${index + 1}`}
                   className="w-full h-full object-cover"
                   onError={(e) => { e.target.src = 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23ccc%22><path d=%22M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z%22/></svg>'; }}
                 />
-                <button
-                  type="button"
-                  onClick={() => removeImageUrl(index)}
-                  className="absolute top-0 right-0 bg-red-500 text-white rounded-bl-md p-0.5 max-lg:h-8 max-lg:w-8 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity text-xs leading-none"
-                  title="Remove image"
-                >
-                  ✕
-                </button>
+                <RemoveImageButton label={`Remove image ${index + 1}`} onClick={() => removeImageUrl(index)} />
                 {index === 0 && (
                   <span className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-[10px] text-center py-0.5">
                     Primary
@@ -619,7 +631,7 @@ const Products = () => {
 
             {/* Pending previews */}
             {pendingFiles.map((pf, index) => (
-              <div key={pf.previewUrl + index} className="relative group w-20 h-20 rounded-lg border-2 border-orange-300 overflow-hidden flex-shrink-0">
+              <div key={pf.previewUrl + index} className="relative w-20 h-20 rounded-lg border-2 border-orange-300 overflow-hidden flex-shrink-0">
                 <img
                   src={pf.previewUrl}
                   alt={`Pending ${index + 1}`}
@@ -628,14 +640,7 @@ const Products = () => {
                 <div className="absolute inset-0 flex items-center justify-center bg-black/20 pointer-events-none">
                   <span className="text-white text-[10px] font-bold">Pending</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => removePendingFile(index)}
-                  className="absolute top-0 right-0 bg-red-500 text-white rounded-bl-md p-0.5 max-lg:h-8 max-lg:w-8 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 transition-opacity text-xs leading-none z-10"
-                  title="Remove pending image"
-                >
-                  ✕
-                </button>
+                <RemoveImageButton label={`Remove new image ${index + 1}`} onClick={() => removePendingFile(index)} />
               </div>
             ))}
           </div>
@@ -728,77 +733,30 @@ const Products = () => {
       {/* Filters */}
       <Card>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 lg:gap-y-3 lg:p-4">
-          {/* Search */}
-          <div className="relative w-full lg:w-64 shrink-0">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" />
-            </svg>
-            <input
-              type="text"
-              placeholder="Search products..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-md border border-gray-300 pl-9 pr-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
-            />
-          </div>
-
-          <div className="hidden lg:block w-px self-stretch bg-gray-200" />
-
-          {/* Featured chips */}
-          <div className="chip-row max-lg:w-full" data-scroll-x>
-            <span className="text-xs font-medium text-gray-500">Show</span>
-            {[
-              { label: 'All Products', value: '' },
-              { label: 'Featured', value: 'true' },
-              { label: 'Non-Featured', value: 'false' },
-            ].map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setFeaturedFilter(opt.value)}
-                className={`px-3 py-1.5 max-lg:min-h-9 rounded-full text-xs font-medium border whitespace-nowrap transition-colors ${
-                  featuredFilter === opt.value
-                    ? 'bg-orange-500 text-white border-orange-500'
-                    : 'bg-white text-gray-600 border-gray-300 hover:border-orange-400 hover:text-orange-600'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {categories.length > 0 && <div className="hidden lg:block w-px self-stretch bg-gray-200" />}
-
-          {/* Category chips */}
+          <SearchInput
+            label="Search products"
+            placeholder="Search products"
+            value={searchQuery}
+            onChange={setSearchQuery}
+            className="w-full shrink-0 lg:w-64"
+          />
+          <FilterChips
+            label="Show"
+            showLabel
+            options={FEATURED_FILTERS}
+            value={featuredFilter}
+            onChange={setFeaturedFilter}
+            className="max-lg:w-full"
+          />
           {categories.length > 0 && (
-            <div className="chip-row max-lg:w-full" data-scroll-x>
-              <span className="text-xs font-medium text-gray-500">Category</span>
-              <button
-                type="button"
-                onClick={() => setCategoryFilter('')}
-                className={`px-3 py-1.5 max-lg:min-h-9 rounded-full text-xs font-medium border whitespace-nowrap transition-colors ${
-                  categoryFilter === ''
-                    ? 'bg-gray-900 text-white border-gray-900'
-                    : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400'
-                }`}
-              >
-                All
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`px-3 py-1.5 max-lg:min-h-9 rounded-full text-xs font-medium border capitalize whitespace-nowrap transition-colors ${
-                    categoryFilter === cat
-                      ? 'bg-gray-900 text-white border-gray-900'
-                      : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
+            <FilterChips
+              label="Category"
+              showLabel
+              options={[{ value: '', label: 'All' }, ...categories.map((name) => ({ value: name, label: name }))]}
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              className="max-lg:w-full"
+            />
           )}
 
           {/* Clear filters */}
@@ -806,7 +764,7 @@ const Products = () => {
             <button
               type="button"
               onClick={clearFilters}
-              className="ml-auto max-lg:min-h-9 text-xs font-medium text-orange-600 hover:text-orange-700 underline whitespace-nowrap"
+              className="ml-auto max-lg:min-h-9 text-xs font-medium text-orange-700 hover:text-orange-800 underline whitespace-nowrap"
             >
               Clear all filters
             </button>
@@ -838,7 +796,7 @@ const Products = () => {
         footer={
           <div className="form-actions">
             <ModalCloseButton />
-            <Button variant="primary" onClick={handleCreate} disabled={!isFormValid || isCreating || isUploading}>
+            <Button variant="primary" onClick={handleCreate} disabled={isCreating || isUploading}>
               {isUploading ? 'Uploading...' : isCreating ? 'Creating...' : 'Create Product'}
             </Button>
           </div>
@@ -858,7 +816,7 @@ const Products = () => {
         footer={
           <div className="form-actions">
             <ModalCloseButton />
-            <Button variant="primary" onClick={handleUpdate} disabled={!isFormValid || isUpdating || isUploading}>
+            <Button variant="primary" onClick={handleUpdate} disabled={isUpdating || isUploading}>
               {isUploading ? 'Uploading...' : isUpdating ? 'Saving...' : 'Save Changes'}
             </Button>
           </div>

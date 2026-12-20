@@ -4,14 +4,14 @@ import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
+import { DetailList, DetailSection, EmailLink, PhoneLink } from '../components/common/DetailList';
 import { Table } from '../components/common/Table';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/Badge';
-import { format } from 'date-fns';
 import { APPOINTMENT_STATUS } from '../config/constants';
 import { useUrlFilters } from '../hooks/useUrlFilters';
 import { usePagination } from '../hooks/usePagination';
-import { IST, formatINR } from '../utils/format';
+import { IST, formatDate, formatINR } from '../utils/format';
 import { listState } from '../utils/listState';
 import { buildEstimatedPagination } from '../utils/pagination';
 
@@ -32,6 +32,108 @@ const salonNameOf = (row) =>
   row.salons?.name ||
   row.salon?.name ||
   (row.salon_id ? `Salon #${row.salon_id}` : 'N/A');
+
+const customerOf = (row) => ({
+  name: row.profiles?.full_name || row.customer_name,
+  email: row.profiles?.email || row.customer_email,
+  phone: row.profiles?.phone || row.customer_phone,
+});
+
+const cityOf = (row) => row.salons?.city || row.salon?.city || row.salon_city;
+
+const BookedServices = ({ services }) => {
+  if (!Array.isArray(services) || services.length === 0) return <p className="text-gray-600">No services recorded.</p>;
+  return (
+    <ul className="divide-y divide-gray-200 rounded-lg bg-gray-50 px-3 sm:px-4">
+      {services.map((service, index) => (
+        <li key={index} className="flex items-start justify-between gap-3 py-2.5">
+          <div className="min-w-0 wrap-anywhere">
+            <p className="font-medium text-gray-900">
+              {service.service_name || service.name || 'Service'}
+              {service.quantity > 1 && ` × ${service.quantity}`}
+            </p>
+            {service.duration_minutes && <p className="text-sm text-gray-600">{service.duration_minutes} min</p>}
+          </div>
+          {service.line_total != null && <span className="shrink-0 text-gray-900">{formatINR(service.line_total)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+/** What the customer paid online, what is due at the salon, and any coupon savings. */
+const PaymentBreakdown = ({ booking }) => {
+  const discount = Number(booking.discount_amount || 0);
+  const feeDiscount = Number(booking.convenience_fee_discount || 0);
+  const hasCoupon = Boolean(booking.coupon_code) && discount + feeDiscount > 0;
+  const servicePrice = Number(booking.service_price || 0);
+  const fee = Number(booking.convenience_fee || 0);
+  const lines = [
+    hasCoupon && discount > 0 && ['Service total', formatINR(booking.subtotal_service_price ?? servicePrice + discount)],
+    hasCoupon && discount > 0 && ['Service discount', formatINR(-discount)],
+    ['Service amount (at salon)', formatINR(servicePrice)],
+    hasCoupon && feeDiscount > 0 && ['Convenience fee before discount', formatINR(fee + feeDiscount)],
+    hasCoupon && feeDiscount > 0 && ['Fee discount', formatINR(-feeDiscount)],
+    ['Convenience fee (online)', formatINR(fee)],
+  ].filter(Boolean);
+
+  return (
+    <dl className="space-y-1.5 rounded-lg bg-gray-50 p-3 sm:p-4">
+      {hasCoupon && (
+        <div className="flex justify-between gap-3 text-green-800">
+          <dt className="min-w-0 wrap-anywhere">Coupon {booking.coupon_code}</dt>
+          <dd className="shrink-0">Saved {formatINR(discount + feeDiscount)}</dd>
+        </div>
+      )}
+      {lines.map(([label, amount]) => (
+        <div key={label} className="flex justify-between gap-3">
+          <dt className="text-gray-600">{label}</dt>
+          <dd className="shrink-0 text-gray-900">{amount}</dd>
+        </div>
+      ))}
+      <div className="flex justify-between gap-3 border-t border-gray-200 pt-1.5 font-semibold text-gray-900">
+        <dt>Total</dt>
+        <dd>{formatINR(booking.total_amount || booking.final_amount || 0)}</dd>
+      </div>
+    </dl>
+  );
+};
+
+const BookingDetails = ({ booking }) => {
+  const customer = customerOf(booking);
+  return (
+    <div className="space-y-5">
+      <DetailSection title="Booking">
+        <DetailList
+          rows={[
+            booking.booking_number && ['Booking number', booking.booking_number],
+            ['Status', booking.status && <StatusBadge status={booking.status} />],
+            ['Date', formatDate(booking.booking_date)],
+            ['Time', booking.time_slots?.join(', ')],
+            ['Salon', [salonNameOf(booking), cityOf(booking)].filter(Boolean).join(', '), { wide: true }],
+            booking.notes && ['Notes', booking.notes, { wide: true }],
+            booking.cancellation_reason && ['Cancellation reason', booking.cancellation_reason, { wide: true }],
+          ]}
+        />
+      </DetailSection>
+      <DetailSection title="Customer">
+        <DetailList
+          rows={[
+            ['Name', customer.name],
+            ['Phone', customer.phone && <PhoneLink phone={customer.phone} />],
+            ['Email', customer.email && <EmailLink email={customer.email} />, { wide: true }],
+          ]}
+        />
+      </DetailSection>
+      <DetailSection title="Services">
+        <BookedServices services={booking.services} />
+      </DetailSection>
+      <DetailSection title="Payment">
+        <PaymentBreakdown booking={booking} />
+      </DetailSection>
+    </div>
+  );
+};
 
 export const Appointments = () => {
   const [{ status: statusFilter, date_from: dateFrom, date_to: dateTo }, setFilters] = useUrlFilters(FILTERS);
@@ -69,19 +171,13 @@ export const Appointments = () => {
       header: 'Customer',
       mobile: 'title',
       maxWidth: 'clamp(8rem, 13vw, 18rem)',
-      title: (row) =>
-        [row.profiles?.full_name || row.customer_name, row.profiles?.email || row.customer_email, row.profiles?.phone || row.customer_phone]
-          .filter(Boolean)
-          .join(', '),
+      title: (row) => Object.values(customerOf(row)).filter(Boolean).join(', '),
       cell: (row) => {
-        const customerName = row.profiles?.full_name || row.customer_name || 'Unknown Customer';
-        const customerEmail = row.profiles?.email || row.customer_email || '';
-        const customerPhone = row.profiles?.phone || row.customer_phone || '';
-
+        const { name, email, phone } = customerOf(row);
         return (
           <div>
-            <div className="font-medium text-gray-900">{customerName}</div>
-            <div className="text-sm text-gray-500">{customerEmail || customerPhone}</div>
+            <div className="font-medium text-gray-900">{name || 'Unknown Customer'}</div>
+            <div className="text-sm text-gray-500">{email || phone}</div>
           </div>
         );
       },
@@ -113,7 +209,7 @@ export const Appointments = () => {
       cell: (row) => (
         <div>
           <div className="font-medium text-gray-900">
-            {format(new Date(row.booking_date), 'MMM dd, yyyy')}
+            {formatDate(row.booking_date)}
           </div>
           <div className="text-sm text-gray-500">
             {row.time_slots && row.time_slots.length > 0 ? row.time_slots[0] : 'N/A'}
@@ -136,17 +232,9 @@ export const Appointments = () => {
     },
   ];
 
-  const serviceList = (() => {
-    const services = Array.isArray(selectedAppointment?.services)
-      ? selectedAppointment.services
-      : [];
-    const names = services.map((s) => s.service_name || s.name).filter(Boolean);
-    return names.length > 0 ? names.join(', ') : 'N/A';
-  })();
-
   return (
     <div className="space-y-4 lg:space-y-6">
-      <PageHeader title="Appointments" subtitle="Manage all appointments" />
+      <PageHeader title="Appointments" subtitle="View bookings across all salons" />
 
       <Card flush>
         <div className="grid grid-cols-2 gap-2 mb-3 md:flex md:items-end md:gap-3 lg:mb-6">
@@ -213,111 +301,7 @@ export const Appointments = () => {
           </div>
         }
       >
-        <div className="bg-gray-50 p-3 sm:p-4 rounded-lg wrap-anywhere">
-          <div className="text-sm text-gray-600 space-y-2">
-            <p>
-              <strong>Customer:</strong>{' '}
-              {selectedAppointment?.profiles?.full_name ||
-                selectedAppointment?.customer_name ||
-                'N/A'}
-            </p>
-            {[
-              ['Email', selectedAppointment?.profiles?.email || selectedAppointment?.customer_email],
-              ['Phone', selectedAppointment?.profiles?.phone || selectedAppointment?.customer_phone],
-            ].map(([label, value]) => value && (
-              <p key={label}>
-                <strong>{label}:</strong> {value}
-              </p>
-            ))}
-            <p>
-              <strong>Service(s):</strong> {serviceList}
-            </p>
-            <p>
-              <strong>Salon:</strong>{' '}
-              {selectedAppointment ? salonNameOf(selectedAppointment) : 'N/A'}
-            </p>
-            <p>
-              <strong>Date:</strong>{' '}
-              {selectedAppointment?.booking_date &&
-                format(new Date(selectedAppointment.booking_date), 'MMM dd, yyyy')}{' '}
-              at{' '}
-              {selectedAppointment?.time_slots?.length > 0
-                ? selectedAppointment.time_slots[0]
-                : 'N/A'}
-            </p>
-            {(() => {
-              const a = selectedAppointment || {};
-              const discount = Number(a.discount_amount || 0);
-              const feeDiscount = Number(a.convenience_fee_discount || 0);
-              const totalSavings = discount + feeDiscount;
-              const hasCoupon = Boolean(a.coupon_code) && totalSavings > 0;
-              const subtotal =
-                a.subtotal_service_price != null
-                  ? Number(a.subtotal_service_price)
-                  : Number(a.service_price || 0) + discount;
-              const feeBefore = Number(a.convenience_fee || 0) + feeDiscount;
-              return (
-                <div className="border-t border-gray-200 pt-2 mt-1 space-y-1">
-                  {hasCoupon && (
-                    <p className="inline-flex items-center gap-1 rounded bg-green-50 text-green-700 text-xs font-medium px-2 py-0.5">
-                      🎟 Coupon {a.coupon_code} · saved ₹{totalSavings.toFixed(2)}
-                    </p>
-                  )}
-                  {hasCoupon && discount > 0 && (
-                    <>
-                      <p className="flex justify-between gap-3">
-                        <span>Service total</span>
-                        <span className="line-through text-gray-400">₹{subtotal.toFixed(2)}</span>
-                      </p>
-                      <p className="flex justify-between text-green-600">
-                        <span>Service discount</span>
-                        <span>−₹{discount.toFixed(2)}</span>
-                      </p>
-                    </>
-                  )}
-                  <p className="flex justify-between gap-3">
-                    <span>Service amount (at salon)</span>
-                    <span>₹{Number(a.service_price || 0).toFixed(2)}</span>
-                  </p>
-                  {hasCoupon && feeDiscount > 0 ? (
-                    <>
-                      <p className="flex justify-between gap-3">
-                        <span>Convenience fee</span>
-                        <span className="line-through text-gray-400">₹{feeBefore.toFixed(2)}</span>
-                      </p>
-                      <p className="flex justify-between text-green-600">
-                        <span>Fee discount</span>
-                        <span>−₹{feeDiscount.toFixed(2)}</span>
-                      </p>
-                    </>
-                  ) : (
-                    <p className="flex justify-between gap-3">
-                      <span>Convenience fee (online)</span>
-                      <span>₹{Number(a.convenience_fee || 0).toFixed(2)}</span>
-                    </p>
-                  )}
-                  <p className="flex justify-between font-semibold text-gray-800 border-t border-gray-200 pt-1">
-                    <span>Total</span>
-                    <span>₹{Number(a.total_amount || a.final_amount || 0).toFixed(2)}</span>
-                  </p>
-                </div>
-              );
-            })()}
-            <p className="flex items-center gap-2">
-              <strong>Status:</strong>
-              {selectedAppointment?.status ? (
-                <StatusBadge status={selectedAppointment.status} />
-              ) : (
-                'N/A'
-              )}
-            </p>
-            {selectedAppointment?.notes && (
-              <p>
-                <strong>Notes:</strong> {selectedAppointment.notes}
-              </p>
-            )}
-          </div>
-        </div>
+        {selectedAppointment && <BookingDetails booking={selectedAppointment} />}
       </Modal>
     </div>
   );

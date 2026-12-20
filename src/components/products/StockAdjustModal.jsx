@@ -6,8 +6,8 @@
  * (written by the order flow).
  */
 import { useState } from 'react';
-import { format } from 'date-fns';
 import { getApiErrorMessage } from '../../utils/apiErrorMessage';
+import { formatDateTime } from '../../utils/format';
 import { ErrorState } from '../common/ErrorState';
 import { toast } from 'react-toastify';
 import { Modal, ModalCloseButton } from '../common/Modal';
@@ -175,7 +175,7 @@ export const StockAdjustModal = ({ product, isOpen, onClose }) => {
                   {movements.map((m) => (
                     <tr key={m.id}>
                       <td className="px-2 sm:px-3 py-2 text-gray-500 sm:whitespace-nowrap">
-                        {format(new Date(m.created_at), 'dd MMM yy, HH:mm')}
+                        {formatDateTime(m.created_at)}
                       </td>
                       <td className="px-2 sm:px-3 py-2 text-gray-900 wrap-anywhere">
                         {REASON_LABELS[m.reason] || m.reason}

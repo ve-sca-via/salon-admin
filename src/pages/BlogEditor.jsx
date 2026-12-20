@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   useGetBlogPostByIdQuery,
@@ -26,9 +27,11 @@ import SerpPreview from '../components/blog/SerpPreview';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input, Textarea } from '../components/common/FormElements';
-import { Badge } from '../components/common/Badge';
-import { describeStatus } from '../utils/blogStatus';
+import { StatusBadge } from '../components/common/Badge';
+import { blogStatus } from '../utils/blogStatus';
 import { isEmptyHtml, readingMinutes, slugify, stripHtml } from '../utils/blogContent';
+import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDateTime } from '../utils/format';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
@@ -107,6 +110,7 @@ const BlogEditor = () => {
   const [lastSavedAt, setLastSavedAt] = useState(null);
   const [isAutosaving, setIsAutosaving] = useState(false);
   const coverInputRef = useRef(null);
+  const publishAtRef = useRef(null);
 
   // Snapshot of the last persisted form, used for the dirty check that drives
   // autosave and the leave-page guard.
@@ -159,7 +163,7 @@ const BlogEditor = () => {
   };
 
   // ---- Derived display values ----
-  const statusInfo = describeStatus({ status: form.status, published_at: localInputToIso(form.published_at) });
+  const displayStatus = blogStatus({ status: form.status, published_at: localInputToIso(form.published_at) });
   const effectiveReadTime = useMemo(() => readingMinutes(form.content), [form.content]);
   const knownTags = tagsData?.tags || [];
   const tagSuggestions = knownTags.filter((t) => !form.tags.includes(t)).slice(0, 12);
@@ -297,9 +301,8 @@ const BlogEditor = () => {
 
         return saved;
       } catch (error) {
-        const message = error?.data?.detail || error?.data?.message || 'Failed to save post';
         // A failed autosave still has to be visible, or work is lost silently.
-        toast.error(typeof message === 'string' ? message : 'Failed to save post');
+        toast.error(getApiErrorMessage(error, 'Failed to save post'));
         return null;
       }
     },
@@ -359,18 +362,19 @@ const BlogEditor = () => {
       return;
     }
     if (!(await confirmSlugChange())) return;
-    if (seoWarnings.length) {
-      const proceed = await confirm({
-        title: 'Publish with SEO gaps?',
-        message: 'This post can go live, but these are missing:',
-        details: seoWarnings,
-        confirmLabel: 'Publish anyway',
-        cancelLabel: 'Fix SEO first',
-      });
-      if (!proceed) {
-        setActiveTab('seo');
-        return;
-      }
+    const hasGaps = seoWarnings.length > 0;
+    const proceed = await confirm({
+      title: hasGaps ? 'Publish with SEO gaps?' : 'Publish this post now?',
+      message: hasGaps
+        ? 'This post will be live on the public site straight away, but these are missing:'
+        : `"${form.title.trim()}" will be live on the public site straight away.`,
+      details: seoWarnings,
+      confirmLabel: hasGaps ? 'Publish anyway' : 'Publish post',
+      cancelLabel: hasGaps ? 'Fix SEO first' : 'Cancel',
+    });
+    if (!proceed) {
+      if (hasGaps) setActiveTab('seo');
+      return;
     }
     const saved = await save('published', { publishedAt: new Date().toISOString() });
     if (saved) toast.success('Post is live');
@@ -379,6 +383,8 @@ const BlogEditor = () => {
   const handleSchedule = async () => {
     if (!form.published_at) {
       toast.error('Pick a date and time to schedule for');
+      flushSync(() => setActiveTab('seo'));
+      publishAtRef.current?.focus();
       return;
     }
     const when = new Date(form.published_at);
@@ -388,7 +394,7 @@ const BlogEditor = () => {
     }
     if (!(await confirmSlugChange())) return;
     const saved = await save('published', { publishedAt: when.toISOString() });
-    if (saved) toast.success(`Scheduled for ${when.toLocaleString()}`);
+    if (saved) toast.success(`Scheduled for ${formatDateTime(when)}`);
   };
 
   const handleUnpublish = async () => {
@@ -525,7 +531,7 @@ const BlogEditor = () => {
             {form.title || (isNew ? 'New post' : 'Untitled post')}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
-            <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+            <StatusBadge status={displayStatus} />
             <span className="text-gray-500">{effectiveReadTime} min read</span>
             <span className="text-gray-400">
               {isAutosaving
@@ -558,7 +564,7 @@ const BlogEditor = () => {
               <Button variant="outline" onClick={handleUnpublish} disabled={isSaving}>
                 Move to draft
               </Button>
-              {statusInfo.label === 'Scheduled' && (
+              {displayStatus === 'scheduled' && (
                 <Button variant="secondary" onClick={handlePublishNow} disabled={isSaving}>
                   Publish now
                 </Button>
@@ -942,6 +948,7 @@ const BlogEditor = () => {
             <Card title="Publish date">
               <div className="space-y-2">
                 <Input
+                  ref={publishAtRef}
                   type="datetime-local"
                   label="Publish at"
                   value={form.published_at}

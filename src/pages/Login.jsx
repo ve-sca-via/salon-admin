@@ -66,7 +66,7 @@ export const Login = () => {
         <form onSubmit={handleLogin} className="space-y-5 sm:space-y-6">
           {/* Email Input */}
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
+            <label htmlFor="login-email" className="block text-sm font-semibold text-gray-700 mb-2">
               Email Address
             </label>
             <div className="relative">
@@ -76,7 +76,9 @@ export const Login = () => {
                 </svg>
               </div>
               <input
+                id="login-email"
                 type="email"
+                autoComplete="username"
                 placeholder="admin@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -88,7 +90,7 @@ export const Login = () => {
 
           {/* Password Input */}
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
+            <label htmlFor="login-password" className="block text-sm font-semibold text-gray-700 mb-2">
               Password
             </label>
             <div className="relative">
@@ -98,7 +100,9 @@ export const Login = () => {
                 </svg>
               </div>
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
                 placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -108,7 +112,7 @@ export const Login = () => {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none"
+                className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 rounded-lg"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? (

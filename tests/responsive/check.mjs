@@ -80,7 +80,7 @@ const SCREENS = [
   { name: 'services', path: '/services', content: 'tbody tr', open: {
     subcategories: button(/Subcategories/), create: button(/Add Category/), menu: menu(), confirm: menu('Delete') } },
   { name: 'products', path: '/products', content: 'tbody tr', open: {
-    create: button(/Add Product/), edit: button('Edit'), stock: button('Stock'),
+    create: button(/Add Product/), edit: button('Edit'), stock: button(/in stock/),
     menu: menu(), confirm: menu('Deactivate') } },
   { name: 'product-orders', path: '/product-orders', content: 'tbody tr', open: {
     view: button('View & Update'), shipped: button('View & Update', 1), refund: button('View & Update', 3),
@@ -98,7 +98,7 @@ const SCREENS = [
   { name: 'banners', path: '/banners', content: 'main li', open: { create: button(/Add Banner/), delete: menu('Delete') } },
   { name: 'notifications', path: '/notifications', content: '[data-testid=campaign-row]', open: {
     create: button(/New notification/), test: button('Test'), schedule: menu('Schedule') } },
-  { name: 'blog', path: '/blog', content: 'tbody tr' },
+  { name: 'blog', path: '/blog', content: 'tbody tr', open: { menu: menu(), confirm: menu('Archive') } },
   { name: 'blog-new', path: '/blog/new', content: 'main input' },
   { name: 'blog-editor', path: '/blog/post-1/edit', open: { preview: click('tab', 'Preview'), seo: click('tab', /SEO/) } },
   { name: 'system-config', path: '/system-config', content: 'main h3', open: {

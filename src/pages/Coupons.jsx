@@ -16,20 +16,25 @@ import {
   useUpdateCouponMutation,
   useDeactivateCouponMutation,
 } from '../services/api/couponApi';
-import { useGetAllSalonsQuery } from '../services/api/salonApi';
+import { useGetSalonDirectoryQuery } from '../services/api/salonApi';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Input, Select } from '../components/common/FormElements';
 import { Table } from '../components/common/Table';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
-import { Badge } from '../components/common/Badge';
+import { Badge, StatusBadge } from '../components/common/Badge';
+import { SearchInput } from '../components/common/SearchInput';
 import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
+import { usePagination } from '../hooks/usePagination';
+import { useVisibleErrors } from '../hooks/useVisibleErrors';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
+import { formatDate, formatINR } from '../utils/format';
 import { hasChanges } from '../utils/hasChanges';
 import { listState } from '../utils/listState';
+import { buildTablePagination, paginateClient } from '../utils/pagination';
 
 
 // =====================================================
@@ -40,10 +45,10 @@ import { listState } from '../utils/listState';
 const formatDiscount = (c) => {
   const base = c.discount_type === 'percentage'
     ? `${Number(c.discount_value)}%`
-    : `₹${Number(c.discount_value)}`;
+    : formatINR(c.discount_value);
   const parts = [base];
-  if (c.max_discount_cap != null) parts.push(`max ₹${Number(c.max_discount_cap)}`);
-  if (c.min_order_amount != null) parts.push(`min ₹${Number(c.min_order_amount)}`);
+  if (c.max_discount_cap != null) parts.push(`max ${formatINR(c.max_discount_cap)}`);
+  if (c.min_order_amount != null) parts.push(`min ${formatINR(c.min_order_amount)}`);
   return parts.join(' · ');
 };
 
@@ -60,11 +65,18 @@ const formatLimits = (c) => {
 };
 
 const formatValidity = (c) => {
-  const fmt = (iso) => new Date(iso).toLocaleDateString();
-  if (c.valid_until) {
-    return `${c.valid_from ? fmt(c.valid_from) : '—'} → ${fmt(c.valid_until)}`;
-  }
-  return 'No expiry';
+  const from = c.valid_from && `From ${formatDate(c.valid_from)}`;
+  if (!c.valid_until) return from ? `${from}, no expiry` : 'No expiry';
+  return c.valid_from ? `${formatDate(c.valid_from)} to ${formatDate(c.valid_until)}` : `Until ${formatDate(c.valid_until)}`;
+};
+
+/** What customers see today. For display only: the filter still follows the on/off switch. */
+const couponStatus = (c) => {
+  if (!c.is_active) return 'inactive';
+  const now = new Date();
+  if (c.valid_until && new Date(c.valid_until) < now) return 'expired';
+  if (c.valid_from && new Date(c.valid_from) > now) return 'scheduled';
+  return 'active';
 };
 
 /** ISO datetime <-> <input type="datetime-local"> value. */
@@ -101,6 +113,31 @@ const EMPTY_FORM = {
 };
 
 
+// Mirrors the server's own rules.
+const findErrors = (form) => {
+  const errs = {};
+  const code = form.code.trim();
+  if (!code) errs.code = 'Code is required';
+  else if (code.length < 3 || code.length > 40) errs.code = 'Code must be 3–40 characters';
+  if (!form.title.trim()) errs.title = 'Title is required';
+
+  const val = parseFloat(form.discount_value);
+  if (!form.discount_value || Number.isNaN(val) || val <= 0) {
+    errs.discount_value = 'Value must be greater than 0';
+  } else if (form.discount_type === 'percentage' && val > 100) {
+    errs.discount_value = 'Percentage cannot exceed 100';
+  }
+
+  if (form.scope === 'vendor' && !form.salon_id) {
+    errs.salon_id = 'Select a salon for a salon-scoped coupon';
+  }
+
+  if (form.valid_from && form.valid_until && new Date(form.valid_until) < new Date(form.valid_from)) {
+    errs.valid_until = 'Valid until must be after valid from';
+  }
+  return errs;
+};
+
 // =====================================================
 // COMPONENT
 // =====================================================
@@ -116,7 +153,7 @@ const Coupons = () => {
     useGetCouponsQuery({ scope: scopeFilter || undefined })
   );
   const coupons = useMemo(() => couponsData || [], [couponsData]);
-  const { data: salonsData } = useGetAllSalonsQuery({ limit: 200 });
+  const { data: salonsData } = useGetSalonDirectoryQuery();
   const [createCoupon, { isLoading: isCreating }] = useCreateCouponMutation();
   const [updateCoupon, { isLoading: isUpdating }] = useUpdateCouponMutation();
   const [deactivateCoupon, { isLoading: isDeactivating }] = useDeactivateCouponMutation();
@@ -138,6 +175,9 @@ const Coupons = () => {
     });
   }, [coupons, statusFilter, searchQuery]);
 
+  const { currentPage, onPageChange, pageSize } = usePagination(searchQuery, scopeFilter, statusFilter);
+  const pageOfCoupons = paginateClient(filteredCoupons, currentPage, pageSize);
+
   const hasFilters = Boolean(searchQuery.trim() || scopeFilter || statusFilter);
   const clearFilters = () => {
     setSearchQuery('');
@@ -152,11 +192,13 @@ const Coupons = () => {
   const [form, setForm] = useState(EMPTY_FORM);
   const [initialForm, setInitialForm] = useState(EMPTY_FORM);
   const isDirty = hasChanges(form, initialForm);
+  const { formRef, errorProps, checkForm, reset: resetErrors } = useVisibleErrors(findErrors(form));
 
   const startForm = (values, coupon = null) => {
     setForm(values);
     setInitialForm(values);
     setSelectedCoupon(coupon);
+    resetErrors();
   };
   const closeForm = () => {
     setIsCreateModalOpen(false);
@@ -174,33 +216,6 @@ const Coupons = () => {
     }
     return next;
   });
-
-  // ---- Validation (mirror server constraints — §7 of spec) ----
-  const formErrors = useMemo(() => {
-    const errs = {};
-    const code = form.code.trim();
-    if (!code) errs.code = 'Code is required';
-    else if (code.length < 3 || code.length > 40) errs.code = 'Code must be 3–40 characters';
-    if (!form.title.trim()) errs.title = 'Title is required';
-
-    const val = parseFloat(form.discount_value);
-    if (!form.discount_value || Number.isNaN(val) || val <= 0) {
-      errs.discount_value = 'Value must be greater than 0';
-    } else if (form.discount_type === 'percentage' && val > 100) {
-      errs.discount_value = 'Percentage cannot exceed 100';
-    }
-
-    if (form.scope === 'vendor' && !form.salon_id) {
-      errs.salon_id = 'Select a salon for a salon-scoped coupon';
-    }
-
-    if (form.valid_from && form.valid_until && new Date(form.valid_until) < new Date(form.valid_from)) {
-      errs.valid_until = 'Valid until must be after valid from';
-    }
-    return errs;
-  }, [form]);
-
-  const isFormValid = Object.keys(formErrors).length === 0;
 
   // ---- Payload builders ----
   const numOrNull = (v) => (v === '' || v === null ? null : Number(v));
@@ -257,7 +272,7 @@ const Coupons = () => {
     });
 
   const handleCreate = async () => {
-    if (!isFormValid) return;
+    if (!checkForm()) return;
     try {
       await createCoupon(buildCreatePayload()).unwrap();
       toast.success('Coupon created successfully');
@@ -290,7 +305,7 @@ const Coupons = () => {
   };
 
   const handleUpdate = async () => {
-    if (!isFormValid || !selectedCoupon) return;
+    if (!selectedCoupon || !checkForm()) return;
     if (initialForm.is_active && !form.is_active && !(await confirmDeactivate(selectedCoupon.code))) return;
     try {
       await updateCoupon({ couponId: selectedCoupon.id, data: buildUpdatePayload() }).unwrap();
@@ -351,7 +366,7 @@ const Coupons = () => {
       header: 'Status and validity',
       cell: (row) => (
         <div>
-          <Badge variant={row.is_active ? 'success' : 'warning'}>{row.is_active ? 'Active' : 'Inactive'}</Badge>
+          <StatusBadge status={couponStatus(row)} />
           <div className="mt-1 text-xs text-gray-600">{formatValidity(row)}</div>
         </div>
       ),
@@ -413,7 +428,7 @@ const Coupons = () => {
   const isEdit = isEditModalOpen;
 
   const couponFormJSX = (
-    <div className="space-y-4">
+    <div ref={formRef} className="space-y-4">
       {/* Code / Title */}
       <div className="grid grid-cols-2 gap-3 items-end">
         <Input
@@ -422,7 +437,7 @@ const Coupons = () => {
           onChange={(e) => updateField('code', e.target.value.toUpperCase())}
           placeholder="SAVE20"
           disabled={isEdit}
-          error={formErrors.code}
+          {...errorProps('code')}
           maxLength={40}
         />
         <Input
@@ -430,7 +445,7 @@ const Coupons = () => {
           value={form.title}
           onChange={(e) => updateField('title', e.target.value)}
           placeholder="20% off services"
-          error={formErrors.title}
+          {...errorProps('title')}
         />
       </div>
 
@@ -444,17 +459,15 @@ const Coupons = () => {
           { value: 'platform', label: 'Platform-wide (any salon)' },
           { value: 'vendor', label: 'Specific salon' },
         ]}
+        help={form.applies_to === 'product' ? 'Product coupons are always platform-wide.' : undefined}
       />
-      {form.applies_to === 'product' && (
-        <p className="text-xs text-gray-500 -mt-2">Product coupons are always platform-wide.</p>
-      )}
       {form.scope === 'vendor' && (
         <Select
           label="Salon *"
           value={form.salon_id}
           onChange={(e) => updateField('salon_id', e.target.value)}
           disabled={isEdit}
-          error={formErrors.salon_id}
+          {...errorProps('salon_id')}
           options={[
             { value: '', label: 'Select a salon…' },
             ...salons.map((s) => ({ value: s.id, label: s.business_name })),
@@ -472,8 +485,8 @@ const Coupons = () => {
           { value: 'platform', label: 'Platform' },
           { value: 'vendor', label: 'Vendor' },
         ]}
+        help="Who absorbs the discount cost (settlement)."
       />
-      <p className="text-xs text-gray-500 -mt-2">Who absorbs the discount cost (settlement).</p>
 
       {/* Applies to */}
       <Select
@@ -507,7 +520,7 @@ const Coupons = () => {
           step="0.01"
           value={form.discount_value}
           onChange={(e) => updateField('discount_value', e.target.value)}
-          error={formErrors.discount_value}
+          {...errorProps('discount_value')}
         />
       </div>
 
@@ -582,7 +595,7 @@ const Coupons = () => {
           type="datetime-local"
           value={form.valid_until}
           onChange={(e) => updateField('valid_until', e.target.value)}
-          error={formErrors.valid_until}
+          {...errorProps('valid_until')}
         />
       </div>
 
@@ -620,32 +633,38 @@ const Coupons = () => {
 
       {/* Filters */}
       <Card>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3 lg:p-4">
-          <input
-            type="text"
-            placeholder="Search by code or title..."
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-end sm:gap-3 lg:p-4">
+          <SearchInput
+            label="Search coupons"
+            placeholder="Search by code or title"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="max-sm:col-span-2 min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
+            onChange={setSearchQuery}
+            className="max-sm:col-span-2 sm:flex-1"
           />
-          <select
-            value={scopeFilter}
-            onChange={(e) => setScopeFilter(e.target.value)}
-            className="min-w-0 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
-          >
-            <option value="">All Scopes</option>
-            <option value="platform">Platform</option>
-            <option value="vendor">Vendor</option>
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="min-w-0 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-orange-500 focus:ring-1 focus:ring-orange-500 outline-none"
-          >
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
+          <div className="min-w-0 sm:w-40">
+            <Select
+              label="Scope"
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value)}
+              options={[
+                { value: '', label: 'All Scopes' },
+                { value: 'platform', label: 'Platform' },
+                { value: 'vendor', label: 'Vendor' },
+              ]}
+            />
+          </div>
+          <div className="min-w-0 sm:w-40">
+            <Select
+              label="Status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={[
+                { value: '', label: 'All Statuses' },
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' },
+              ]}
+            />
+          </div>
         </div>
       </Card>
 
@@ -654,7 +673,9 @@ const Coupons = () => {
         <Table
           {...tableProps}
           columns={columns}
-          data={filteredCoupons}
+          data={pageOfCoupons}
+          pagination={buildTablePagination(currentPage, filteredCoupons.length, pageSize)}
+          onPageChange={onPageChange}
           emptyText={hasFilters ? 'No coupons match your filters' : 'No coupons yet. Use "Add Coupon" to create one.'}
           onClearFilters={hasFilters ? clearFilters : undefined}
         />
@@ -671,7 +692,7 @@ const Coupons = () => {
         footer={
           <div className="form-actions">
             <ModalCloseButton />
-            <Button variant="primary" onClick={handleCreate} disabled={!isFormValid || isCreating}>
+            <Button variant="primary" onClick={handleCreate} disabled={isCreating}>
               {isCreating ? 'Creating...' : 'Create Coupon'}
             </Button>
           </div>
@@ -691,7 +712,7 @@ const Coupons = () => {
         footer={
           <div className="form-actions">
             <ModalCloseButton />
-            <Button variant="primary" onClick={handleUpdate} disabled={!isFormValid || isUpdating}>
+            <Button variant="primary" onClick={handleUpdate} disabled={isUpdating}>
               {isUpdating ? 'Saving...' : 'Save Changes'}
             </Button>
           </div>
