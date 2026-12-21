@@ -7,7 +7,6 @@ import { useGetSalonDirectoryQuery } from '../services/api/salonApi';
 import { Table } from '../components/common/Table';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
-import { Button } from '../components/common/Button';
 import { Badge, StatusBadge } from '../components/common/Badge';
 import { FilterChips } from '../components/common/FilterChips';
 import { SearchInput } from '../components/common/SearchInput';
@@ -153,16 +152,9 @@ const Salons = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'corner',
       accessor: 'actions',
-      cell: (salon) => (
-        <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => navigate(`/salons/${salon.id}`)}>
-          View
-        </Button>
-        <SalonActionsMenu salon={salon} actions={actions} />
-        </div>
-      )
+      cell: (salon) => <SalonActionsMenu salon={salon} actions={actions} />,
     }
   ];
 
@@ -210,6 +202,7 @@ const Salons = () => {
           {...tableProps}
           data={paginatedSalons}
           columns={columns}
+          onRowClick={(salon) => navigate(`/salons/${salon.id}`)}
           pagination={tablePagination}
           onPageChange={onPageChange}
           emptyText={isFiltered ? 'No salons match your search' : 'No salons yet'}

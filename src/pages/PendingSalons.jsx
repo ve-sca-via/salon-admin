@@ -336,22 +336,6 @@ export const PendingSalons = () => {
       accessorKey: 'submitted_at',
       cell: (row) => (row.submitted_at ? formatDateTime(row.submitted_at) : formatDate(row.created_at)),
     },
-    {
-      header: 'Actions',
-      mobile: 'inline',
-      accessorKey: 'id',
-      cell: (row) => (
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openReviewModal(row)}
-          >
-            Review
-          </Button>
-        </div>
-      ),
-    },
   ];
 
   return (
@@ -371,6 +355,7 @@ export const PendingSalons = () => {
         ) : (
           <Table
             columns={columns}
+            onRowClick={openReviewModal}
             data={pendingRequests}
             {...tableProps}
             isLoading={isLoading || isEmpty}

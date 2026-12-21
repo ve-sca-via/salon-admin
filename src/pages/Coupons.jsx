@@ -26,6 +26,7 @@ import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Badge, StatusBadge } from '../components/common/Badge';
 import { SearchInput } from '../components/common/SearchInput';
 import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
+import { Copy, Pencil } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
 import { usePagination } from '../hooks/usePagination';
@@ -403,19 +404,17 @@ const Coupons = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'corner',
       cell: (row) => (
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => handleOpenEdit(row)}>Edit</Button>
-          <Button size="sm" variant="outline" aria-label={`Copy code ${row.code}`} onClick={() => handleCopyCode(row.code)}>Copy</Button>
-          <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.code}`} />}>
-            {row.is_active ? (
-              <DropdownItem label="Deactivate" variant="error" disabled={isDeactivating} onClick={() => handleDeactivate(row)} />
-            ) : (
-              <DropdownItem label="Activate" variant="success" disabled={isUpdating} onClick={() => handleActivate(row)} />
-            )}
-          </Dropdown>
-        </div>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.code}`} />}>
+          <DropdownItem icon={Pencil} label="Edit" onClick={() => handleOpenEdit(row)} />
+          <DropdownItem icon={Copy} label="Copy code" onClick={() => handleCopyCode(row.code)} />
+          {row.is_active ? (
+            <DropdownItem label="Deactivate" variant="error" disabled={isDeactivating} onClick={() => handleDeactivate(row)} />
+          ) : (
+            <DropdownItem label="Activate" variant="success" disabled={isUpdating} onClick={() => handleActivate(row)} />
+          )}
+        </Dropdown>
       ),
     },
   ];
@@ -673,6 +672,7 @@ const Coupons = () => {
         <Table
           {...tableProps}
           columns={columns}
+          onRowClick={handleOpenEdit}
           data={pageOfCoupons}
           pagination={buildTablePagination(currentPage, filteredCoupons.length, pageSize)}
           onPageChange={onPageChange}

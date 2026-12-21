@@ -54,7 +54,7 @@ describe('ProductOrders', () => {
   it('cancels a paid order only after a warning that it does not refund', async () => {
     const user = userEvent.setup();
     renderPage(<ProductOrders />, [productOrderApi]);
-    await user.click(await screen.findByRole('button', { name: 'View & Update' }));
+    await user.click(await screen.findByText('ORD-1'));
     await user.selectOptions(screen.getByLabelText('Update Order Status'), 'cancelled');
 
     await user.click(screen.getByRole('button', { name: 'Update Status' }));
@@ -73,7 +73,7 @@ describe('ProductOrders', () => {
   it('marks delivered only after confirming', async () => {
     const user = userEvent.setup();
     renderPage(<ProductOrders />, [productOrderApi]);
-    await user.click(await screen.findByRole('button', { name: 'View & Update' }));
+    await user.click(await screen.findByText('ORD-1'));
     await user.selectOptions(screen.getByLabelText('Update Order Status'), 'delivered');
     await user.click(screen.getByRole('button', { name: 'Update Status' }));
     const dialog = await answerConfirm(user, 'Mark order ORD-1 as delivered?', 'Cancel');

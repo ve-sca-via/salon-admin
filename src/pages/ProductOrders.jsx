@@ -333,17 +333,6 @@ export const ProductOrders = () => {
         </div>
       ),
     },
-    {
-      header: 'Actions',
-      mobile: 'actions',
-      cell: (row) => (
-        <div className="flex">
-          <Button size="sm" variant="outline" onClick={() => handleViewOrder(row)}>
-            View & Update
-          </Button>
-        </div>
-      ),
-    },
   ];
 
   return (
@@ -375,6 +364,7 @@ export const ProductOrders = () => {
 
         <Table
           columns={columns}
+          onRowClick={handleViewOrder}
           data={paginatedOrders}
           {...tableProps}
           pagination={tablePagination}

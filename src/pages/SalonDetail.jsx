@@ -158,6 +158,22 @@ const RegistrationFee = ({ salon }) => {
   );
 };
 
+const ACTIVITY_SHOWN = 8;
+
+const Activity = ({ activity }) => {
+  const [showAll, setShowAll] = useState(false);
+  return (
+    <Card title="Activity" className="min-w-0 xl:col-start-3">
+      <ActivityFeed activities={activity} limit={showAll ? undefined : ACTIVITY_SHOWN} />
+      {!showAll && activity.length > ACTIVITY_SHOWN && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => setShowAll(true)}>
+          Show all activity
+        </Button>
+      )}
+    </Card>
+  );
+};
+
 const SalonDetail = () => {
   const { salonId } = useParams();
   const { data, isLoading, error, refetch } = useGetSalonOverviewQuery(salonId);
@@ -240,8 +256,8 @@ const SalonDetail = () => {
         />
       </div>
 
-      {/* Until the side column is wide enough: onboarding first, then the lists, then the long details. */}
-      <div className="grid gap-4 lg:gap-6 xl:grid-cols-3 xl:items-start">
+      {/* Phones: onboarding first, then the lists and details, then activity. Wide: activity sits under onboarding. */}
+      <div className="grid gap-4 lg:gap-6 xl:grid-cols-3 xl:grid-rows-[auto_1fr] xl:items-start">
         <div className="min-w-0 space-y-4 lg:space-y-6 xl:col-start-3">
           <Onboarding salon={salon} onboarding={onboarding} />
           <RegistrationFee key={salon.custom_registration_fee_amount ?? ''} salon={salon} />
@@ -256,19 +272,17 @@ const SalonDetail = () => {
           <Card title="Product orders" subtitle="Everything the owner has ordered from the shop" flush>
             <Table columns={ORDER_COLUMNS} data={orders} emptyText="No product orders yet" />
           </Card>
-          <Card title="Activity">
-            <ActivityFeed activities={activity} />
+          <Card title="Details">
+            <div className="grid gap-4 lg:grid-cols-2 lg:gap-6 lg:[&>:first-child]:col-span-2">
+              <SalonBasics salon={details} />
+              <SalonDocuments salon={details} agreement={salon.agreement_document_url} />
+              <SalonHours hours={salon.business_hours || onboarding?.documents?.business_hours} />
+              <SalonFacilities facilities={salon.facilities || onboarding?.documents?.facilities} />
+            </div>
           </Card>
         </div>
 
-        <Card title="Details" className="min-w-0 xl:col-start-3">
-          <div className="space-y-4">
-            <SalonBasics salon={details} />
-            <SalonDocuments salon={details} agreement={salon.agreement_document_url} />
-            <SalonHours hours={salon.business_hours || onboarding?.documents?.business_hours} />
-            <SalonFacilities facilities={salon.facilities || onboarding?.documents?.facilities} />
-          </div>
-        </Card>
+        <Activity activity={activity} />
       </div>
     </div>
   );

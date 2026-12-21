@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, FileText, Store, Trophy } from 'lucide-react';
 import { useGetRMOverviewQuery } from '../services/api/userApi';
 import { Badge, StatusBadge } from '../components/common/Badge';
+import { Button } from '../components/common/Button';
 import { Card, StatCard } from '../components/common/Card';
 import { DetailList, EmailLink, PhoneLink } from '../components/common/DetailList';
 import { ErrorState } from '../components/common/ErrorState';
@@ -65,24 +67,34 @@ const SALON_COLUMNS = [
   { header: 'Since', accessor: 'created_at', cell: (s) => formatDate(s.created_at) },
 ];
 
-const ScoreHistory = ({ entries }) =>
-  entries.length === 0 ? (
-    <p className="text-sm text-gray-600">No points yet.</p>
-  ) : (
-    <ul className="divide-y divide-gray-100">
-      {entries.map((entry) => (
-        <li key={entry.id} className="flex items-center justify-between gap-3 py-2">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-900 wrap-anywhere">{entry.description || entry.action}</p>
-            <p className="text-xs text-gray-500">{formatDateTime(entry.created_at)}</p>
-          </div>
-          <span className={`shrink-0 font-bold ${entry.points >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-            {entry.points > 0 ? '+' : ''}{entry.points}
-          </span>
-        </li>
-      ))}
-    </ul>
+const HISTORY_SHOWN = 8;
+
+const ScoreHistory = ({ entries }) => {
+  const [showAll, setShowAll] = useState(false);
+  if (entries.length === 0) return <p className="text-sm text-gray-600">No points yet.</p>;
+  return (
+    <>
+      <ul className="divide-y divide-gray-100">
+        {entries.slice(0, showAll ? undefined : HISTORY_SHOWN).map((entry) => (
+          <li key={entry.id} className="flex items-center justify-between gap-3 py-2">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-900 wrap-anywhere">{entry.description || entry.action}</p>
+              <p className="text-xs text-gray-500">{formatDateTime(entry.created_at)}</p>
+            </div>
+            <span className={`shrink-0 font-bold ${entry.points >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+              {entry.points > 0 ? '+' : ''}{entry.points}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!showAll && entries.length > HISTORY_SHOWN && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => setShowAll(true)}>
+          Show all {entries.length}
+        </Button>
+      )}
+    </>
   );
+};
 
 const RMDetail = () => {
   const { rmId } = useParams();
@@ -158,7 +170,7 @@ const RMDetail = () => {
         />
       </div>
 
-      <div className="grid gap-4 lg:gap-6 xl:grid-cols-3">
+      <div className="grid gap-4 lg:gap-6 xl:grid-cols-3 xl:items-start">
         <div className="min-w-0 space-y-4 lg:space-y-6 xl:col-span-2">
           <Card title="Onboarding requests" subtitle="Everything this RM submitted; approved ones link to the salon" flush>
             <Table columns={REQUEST_COLUMNS} data={requests} emptyText="No requests submitted yet" />

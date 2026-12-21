@@ -110,7 +110,8 @@ describe('CareerApplications (admin)', () => {
     renderPage();
     await screen.findByText('Priya Sharma');
 
-    await user.click(screen.getByRole('button', { name: 'Update' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for Priya Sharma' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Update status' }));
 
     const dialog = await screen.findByText('Update Application Status');
     const modal = dialog.closest('div[role="dialog"]') || document.body;
@@ -143,7 +144,7 @@ describe('CareerApplications (admin)', () => {
     renderPage();
     await screen.findByText('Priya Sharma');
 
-    await user.click(screen.getByRole('button', { name: 'View' }));
+    await user.click(screen.getByText('Priya Sharma'));
     await screen.findByText('Application Details');
 
     // Resume has a URL on the seeded row -> the button is enabled.
@@ -166,7 +167,7 @@ describe('CareerApplications (admin)', () => {
     renderPage();
     await screen.findByText('Priya Sharma');
 
-    await user.click(screen.getByRole('button', { name: 'View' }));
+    await user.click(screen.getByText('Priya Sharma'));
     await screen.findByText('Application Details');
 
     // The Aadhaar button is only enabled because the row has aadhaar_url set,
@@ -187,7 +188,7 @@ describe('CareerApplications (admin)', () => {
     renderPage();
     await screen.findByText('Priya Sharma');
 
-    await user.click(screen.getByRole('button', { name: 'View' }));
+    await user.click(screen.getByText('Priya Sharma'));
     await screen.findByText('Application Details');
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(requestLog.length).toBeGreaterThan(0));
@@ -220,7 +221,7 @@ describe('CareerApplications (admin)', () => {
   it('goes from the details to the status form of the same applicant', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: 'View' }));
+    await user.click(await screen.findByText('Priya Sharma'));
     await user.click(await screen.findByRole('button', { name: 'Update status' }));
     expect(screen.queryByText('Application Details')).toBeNull();
     const dialog = screen.getByRole('dialog', { name: 'Update Application Status' });

@@ -75,7 +75,7 @@ describe('PendingSalons', () => {
       })
     );
     renderPage(<PendingSalons />, [salonApi]);
-    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.click(await screen.findByText('Request 0'));
     await user.click(screen.getByRole('button', { name: 'Approve Salon' }));
     const standard = await answerConfirm(user, 'Approve Request 0?', 'Cancel');
     expect(standard).toHaveTextContent('asha@example.com');
@@ -94,7 +94,7 @@ describe('PendingSalons', () => {
     const user = userEvent.setup();
     requests = [{ ...request(0), request_type: 'regular_buyer' }];
     renderPage(<PendingSalons />, [salonApi]);
-    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.click(await screen.findByText('Request 0'));
     await user.click(screen.getByRole('button', { name: 'Approve Buyer' }));
     const dialog = await answerConfirm(user, 'Approve Request 0?', 'Cancel');
     expect(dialog).not.toHaveTextContent(/link is emailed/);
@@ -104,7 +104,7 @@ describe('PendingSalons', () => {
   it('keeps the notes and fee when going to Reject and back', async () => {
     const user = userEvent.setup();
     renderPage(<PendingSalons />, [salonApi]);
-    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.click(await screen.findByText('Request 0'));
     await user.type(screen.getByLabelText(/Custom registration fee/), '1500');
     await user.type(screen.getByLabelText(/Approval notes/), 'Looks good');
     await user.click(screen.getByRole('button', { name: 'Reject' }));
@@ -126,7 +126,7 @@ describe('PendingSalons', () => {
       },
     ];
     renderPage(<PendingSalons />, [salonApi]);
-    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.click(await screen.findByText('Request 0'));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('Parking Notes');
     expect(dialog).toHaveTextContent('Level:B2');

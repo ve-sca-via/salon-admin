@@ -44,7 +44,8 @@ describe('RMManagement', () => {
     const row = (await screen.findByText('Asha Rao')).closest('tr');
     expect(within(row).getByRole('link', { name: 'Asha Rao' })).toHaveAttribute('href', '/rm-management/rm1');
 
-    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await user.click(within(row).getByRole('button', { name: 'Actions for Asha Rao' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
     expect(screen.getByLabelText('Full Name *')).toHaveValue('Asha Rao');
     expect(screen.getByLabelText('Manager Notes')).toBeInTheDocument();
   });

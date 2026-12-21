@@ -7,7 +7,8 @@ import {
 import { Card, StatStrip } from '../components/common/Card';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Button } from '../components/common/Button';
-import { FileText } from 'lucide-react';
+import { FileText, RefreshCw } from 'lucide-react';
+import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { StatusBadge } from '../components/common/Badge';
 import { DetailList, DetailSection, EmailLink, PhoneLink } from '../components/common/DetailList';
 import { Input, Select, Textarea } from '../components/common/FormElements';
@@ -117,16 +118,11 @@ export const CareerApplications = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'corner',
       cell: (application) => (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => handleViewDetails(application)}>
-            View
-          </Button>
-          <Button size="sm" onClick={() => handleUpdateStatus(application)}>
-            Update
-          </Button>
-        </div>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${application.full_name}`} />}>
+          <DropdownItem icon={RefreshCw} label="Update status" onClick={() => handleUpdateStatus(application)} />
+        </Dropdown>
       ),
     },
   ];
@@ -173,6 +169,7 @@ export const CareerApplications = () => {
       <Card flush>
         <Table
           columns={columns}
+          onRowClick={handleViewDetails}
           data={applications}
           {...tableProps}
           emptyText={hasFilters ? 'No applications match your filters' : 'No applications yet'}

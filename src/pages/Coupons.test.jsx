@@ -269,7 +269,7 @@ describe('Coupons (admin)', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('SAVE20');
-    await user.click(screen.getByRole('button', { name: /^edit$/i }));
+    await user.click(screen.getByText('SAVE20').closest('tr'));
     await user.click(screen.getByRole('checkbox', { name: 'Active' }));
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
 
@@ -287,7 +287,7 @@ describe('Coupons (admin)', () => {
     renderPage();
     await screen.findByText('SAVE20');
 
-    await user.click(screen.getByRole('button', { name: /^edit$/i }));
+    await user.click(screen.getByText('SAVE20').closest('tr'));
 
     const codeInput = screen.getByPlaceholderText('SAVE20');
     expect(codeInput).toBeDisabled();

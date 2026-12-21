@@ -228,15 +228,6 @@ export const Appointments = () => {
       header: 'Amount',
       cell: (row) => formatINR(row.final_amount || row.total_amount || 0),
     },
-    {
-      header: 'Actions',
-      mobile: 'inline',
-      cell: (row) => (
-        <Button size="sm" variant="outline" onClick={() => handleView(row)}>
-          View
-        </Button>
-      ),
-    },
   ];
 
   return (
@@ -288,6 +279,7 @@ export const Appointments = () => {
         ) : (
         <Table
           columns={columns}
+          onRowClick={handleView}
           {...tableProps}
           data={appointments}
           emptyText={hasFilters ? 'No appointments match your filters' : 'No appointments yet'}

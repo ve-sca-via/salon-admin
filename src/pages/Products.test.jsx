@@ -73,7 +73,7 @@ async function openEdit(user) {
     </Provider>
   );
   await screen.findByText('Hair Serum');
-  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  await user.click(screen.getByText('Hair Serum'));
 }
 
 describe('editing a product', () => {

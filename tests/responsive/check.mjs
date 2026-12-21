@@ -36,8 +36,10 @@ const SIZES = [
 
 const click = (role, name, nth = 0) => (page) => page.getByRole(role, { name }).nth(nth).click();
 const button = (name, nth) => click('button', name, nth);
-const menu = (label) => async (page) => {
-  await page.getByTitle('More actions').first().click();
+// Clicked in its corner, which is padding: the middle of a row may be a link.
+const row = (nth = 0) => (page) => page.locator('tbody tr[tabindex]').nth(nth).click({ position: { x: 4, y: 4 } });
+const menu = (label, nth = 0) => async (page) => {
+  await page.getByTitle('More actions').nth(nth).click();
   if (label) await page.getByRole('menuitem', { name: label }).first().click();
 };
 /** Run several steps in a row, e.g. open a dialog and then its confirmation. */
@@ -55,9 +57,9 @@ const SCREENS = [
     drawer: button('Open menu'), account: button(/Priyanka/) } },
   { name: 'activity', path: '/activity', content: 'main li' },
   { name: 'pending-salons', path: '/pending-salons', content: 'tbody tr', open: {
-    review: button('Review'),
-    reject: steps(button('Review'), button('Reject')),
-    approve: steps(button('Review'), button(/^Approve/)) } },
+    review: row(),
+    reject: steps(row(), button('Reject')),
+    approve: steps(row(), button(/^Approve/)) } },
   { name: 'salons', path: '/salons', content: 'tbody tr', open: {
     menu: menu(), confirm: menu(/Deactivate/), reminder: steps(
       (page) => page.getByTitle('More actions').nth(1).click(),
@@ -65,38 +67,38 @@ const SCREENS = [
     ) } },
   { name: 'salon-detail', path: '/salons/salon-0', content: 'main h1', open: { menu: menu() } },
   { name: 'users', path: '/users', content: 'tbody tr', open: {
-    edit: button('Edit'), create: button(/^Create/), menu: menu(), delete: menu('Delete') } },
+    edit: menu('Edit'), create: button(/^Create/), menu: menu(), delete: menu('Delete', 1) } },
   { name: 'rm-management', path: '/rm-management', content: 'tbody tr', open: {
-    edit: button('Edit'), move: menu('Move salons') } },
+    edit: menu('Edit'), move: menu('Move salons') } },
   { name: 'rm-detail', path: '/rm-management/rm-0', content: 'main h1' },
   { name: 'appointments', path: '/appointments', content: 'tbody tr', open: {
-    view: button('View'),
+    view: row(),
     'wrong-dates': async (page) => {
       await page.getByLabel('From').fill('2026-12-20');
       await page.getByLabel('To', { exact: true }).fill('2026-12-01');
     } } },
   { name: 'career-applications', path: '/career-applications', content: 'tbody tr', open: {
-    view: button('View'), update: button('Update') } },
+    view: row(), update: menu('Update status') } },
   { name: 'partner-requests', path: '/partner-requests', content: 'tbody tr', open: {
-    view: button('View'), update: button('Update') } },
+    view: row(), update: menu('Update status') } },
   { name: 'services', path: '/services', content: 'tbody tr', open: {
     subcategories: button(/Subcategories/), create: button(/Add Category/), menu: menu(), confirm: menu('Delete') } },
   { name: 'products', path: '/products', content: 'tbody tr', open: {
-    create: button(/Add Product/), edit: button('Edit'), stock: button(/in stock/),
+    create: button(/Add Product/), edit: row(), stock: button(/in stock/),
     menu: menu(), confirm: menu('Deactivate') } },
   { name: 'product-orders', path: '/product-orders', content: 'tbody tr', open: {
-    view: button('View & Update'), shipped: button('View & Update', 1), refund: button('View & Update', 3),
+    view: row(), shipped: row(1), refund: row(3),
     cancel: steps(
-      button('View & Update'),
+      row(),
       (page) => page.getByLabel('Update Order Status').selectOption('cancelled'),
       button('Update Status'),
     ),
     delivered: steps(
-      button('View & Update', 1),
+      row(1),
       (page) => page.getByLabel('Update Order Status').selectOption('delivered'),
       button('Update Status'),
     ) } },
-  { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: button('Edit'), menu: menu(), confirm: menu('Deactivate') } },
+  { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: row(), menu: menu(), confirm: menu('Deactivate') } },
   { name: 'banners', path: '/banners', content: 'main li', open: { create: button(/Add Banner/), delete: menu('Delete') } },
   { name: 'notifications', path: '/notifications', content: '[data-testid=campaign-row]', open: {
     create: button(/New notification/), test: button('Test'), schedule: menu('Schedule') } },

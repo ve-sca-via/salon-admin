@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { ArrowRightLeft } from 'lucide-react';
+import { ArrowRightLeft, Pencil } from 'lucide-react';
 import { Card, StatStrip } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
@@ -217,28 +217,13 @@ export const RMManagement = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'corner',
       accessorKey: 'id',
       cell: (row) => (
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigate(`/rm-management/${row.id}`)}
-          >
-            View
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openEditModal(row)}
-          >
-            Edit
-          </Button>
-          <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.profiles?.full_name || 'this RM'}`} />}>
-            <DropdownItem icon={ArrowRightLeft} label="Move salons" onClick={() => openReassignModal(row)} />
-          </Dropdown>
-        </div>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.profiles?.full_name || 'this RM'}`} />}>
+          <DropdownItem icon={Pencil} label="Edit" onClick={() => openEditModal(row)} />
+          <DropdownItem icon={ArrowRightLeft} label="Move salons" onClick={() => openReassignModal(row)} />
+        </Dropdown>
       ),
     },
   ];
@@ -284,6 +269,7 @@ export const RMManagement = () => {
         <Table
           {...tableProps}
           columns={columns}
+          onRowClick={(row) => navigate(`/rm-management/${row.id}`)}
           data={rms}
           pagination={tablePagination}
           onPageChange={onPageChange}

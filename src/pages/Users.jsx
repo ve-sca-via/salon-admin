@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { 
   useGetAllUsersQuery, 
@@ -17,7 +17,7 @@ import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { StatusBadge } from '../components/common/Badge';
 import { SearchInput } from '../components/common/SearchInput';
-import { Trash2, UserCheck, UserX } from 'lucide-react';
+import { Pencil, Trash2, UserCheck, UserX } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { ROLES, ROLE_LABELS, CREATABLE_ROLES } from '../config/constants';
 import { usePagination } from '../hooks/usePagination';
@@ -87,6 +87,7 @@ const editFormOf = (user) => ({
 });
 
 export const Users = () => {
+  const navigate = useNavigate();
   // RTK Query hooks
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -414,14 +415,12 @@ export const Users = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'corner',
       cell: (row) => (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => handleEdit(row)}>
-            Edit
-          </Button>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.full_name || row.email}`} />}>
+          <DropdownItem icon={Pencil} label="Edit" onClick={() => handleEdit(row)} />
           {row.user_role !== ROLES.ADMIN && (
-            <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.full_name || row.email}`} />}>
+            <>
               <DropdownItem
                 icon={row.is_active === false ? UserCheck : UserX}
                 label={row.is_active === false ? 'Reactivate' : 'Suspend'}
@@ -436,9 +435,9 @@ export const Users = () => {
                 onClick={() => handleDelete(row)}
                 disabled={isDeleting}
               />
-            </Dropdown>
+            </>
           )}
-        </div>
+        </Dropdown>
       ),
     },
   ];
@@ -488,6 +487,7 @@ export const Users = () => {
 
         <Table
           columns={columns}
+          onRowClick={(row) => (pageOf(row) ? navigate(pageOf(row)) : handleEdit(row))}
           data={users}
           {...tableProps}
           pagination={tablePagination}

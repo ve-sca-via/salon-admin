@@ -188,9 +188,11 @@ describe('Users (admin)', () => {
     expect(screen.queryByText(/no users/i)).toBeNull();
   });
 
-  it('offers no actions menu on admin accounts', async () => {
+  it('offers only Edit on admin accounts', async () => {
+    const user = userEvent.setup();
     renderPage();
     const admin = await rowOf('Main Admin');
-    expect(within(admin).queryByRole('button', { name: /actions for/i })).toBeNull();
+    await user.click(within(admin).getByRole('button', { name: /actions for/i }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Edit']);
   });
 });
