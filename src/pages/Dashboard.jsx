@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Building2, CalendarDays, ChevronRight, IndianRupee, LayoutDashboard, ShoppingBag, Store, UsersRound } from 'lucide-react';
+import { Building2, CalendarDays, ChevronRight, IndianRupee, ShoppingBag, Store, UsersRound } from 'lucide-react';
 import {
   useGetDashboardStatsQuery,
   useGetDashboardTrendsQuery,
@@ -212,7 +212,7 @@ export const Dashboard = () => {
 
   return (
     <div className="space-y-4 lg:space-y-6">
-      <PageHeader title="Dashboard" icon={LayoutDashboard} tone="blue" />
+      <PageHeader title="Dashboard" />
 
       <Card title="Needs attention">
         <NeedsAttention stats={stats} />

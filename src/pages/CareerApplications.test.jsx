@@ -13,6 +13,7 @@
  * by-number endpoint and resolves aadhaar via the aadhaar_url column.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
@@ -81,7 +82,7 @@ function renderPage() {
   });
   return render(
     <Provider store={store}>
-      <CareerApplications />
+      <MemoryRouter><CareerApplications /></MemoryRouter>
     </Provider>,
   );
 }

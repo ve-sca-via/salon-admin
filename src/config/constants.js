@@ -74,4 +74,8 @@ export const TONES = {
   pink: 'bg-pink-100 text-pink-600',
   cyan: 'bg-cyan-100 text-cyan-600',
   rose: 'bg-rose-100 text-rose-600',
+  indigo: 'bg-indigo-100 text-indigo-600',
+  teal: 'bg-teal-100 text-teal-600',
+  orange: 'bg-orange-100 text-orange-600',
+  sky: 'bg-sky-100 text-sky-600',
 };

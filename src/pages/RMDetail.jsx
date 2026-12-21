@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, FileText, Store, Trophy, UserRound } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, Store, Trophy } from 'lucide-react';
 import { useGetRMOverviewQuery } from '../services/api/userApi';
 import { Badge, StatusBadge } from '../components/common/Badge';
 import { Card, StatCard } from '../components/common/Card';
@@ -128,8 +128,6 @@ const RMDetail = () => {
     <div className="space-y-4 lg:space-y-6">
       {back}
       <PageHeader
-        icon={UserRound}
-        tone="amber"
         title={profile.full_name || 'Unnamed RM'}
         subtitle={rm.employee_id || 'No employee ID'}
       />

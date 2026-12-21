@@ -7,7 +7,6 @@ import {
   IndianRupee,
   ShoppingBag,
   Star,
-  Store,
   UserRound,
 } from 'lucide-react';
 import { useGetSalonOverviewQuery, useUpdateSalonMutation } from '../services/api/salonApi';
@@ -200,8 +199,6 @@ const SalonDetail = () => {
     <div className="space-y-4 lg:space-y-6">
       {back}
       <PageHeader
-        icon={Store}
-        tone="violet"
         title={salon.business_name}
         subtitle={[salon.city, salon.state].filter(Boolean).join(', ')}
         actions={<SalonActionsMenu salon={salon} actions={actions} />}
