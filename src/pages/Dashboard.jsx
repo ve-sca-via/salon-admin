@@ -1,6 +1,11 @@
 import { Link } from 'react-router-dom';
-import { Building2, CalendarDays, ChevronRight, IndianRupee } from 'lucide-react';
-import { useGetDashboardStatsQuery, useGetRecentActivityQuery } from '../services/api/adminApi';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Building2, CalendarDays, ChevronRight, IndianRupee, LayoutDashboard, ShoppingBag, Store, UsersRound } from 'lucide-react';
+import {
+  useGetDashboardStatsQuery,
+  useGetDashboardTrendsQuery,
+  useGetRecentActivityQuery,
+} from '../services/api/adminApi';
 import { useGetPartnerRequestsQuery } from '../services/api/partnerApi';
 import { useGetAllProductOrdersQuery } from '../services/api/productOrderApi';
 import { ActivityFeed } from '../components/common/ActivityFeed';
@@ -10,7 +15,7 @@ import { ErrorState } from '../components/common/ErrorState';
 import { PageHeader } from '../components/common/PageHeader';
 import { SkeletonStatCard } from '../components/common/Skeleton';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
-import { IST, formatINR } from '../utils/format';
+import { IST, formatDate, formatINR } from '../utils/format';
 import { REFUND_NEEDED, isRefundOwed } from '../utils/orderStatus';
 
 const ACTIVITY_ROWS = 5;
@@ -84,11 +89,13 @@ const NeedsAttention = ({ stats }) => {
   );
 };
 
-const KeyNumbers = ({ stats: { data, isLoading, error, refetch } }) => {
+const sum = (days, field) => days?.reduce((total, day) => total + day[field], 0);
+
+const KeyNumbers = ({ stats: { data, isLoading, error, refetch }, trends }) => {
   if (isLoading) {
     return (
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 lg:gap-4">
-        {[1, 2, 3].map((i) => (
+        {[1, 2, 3, 4, 5, 6].map((i) => (
           <SkeletonStatCard key={i} />
         ))}
       </div>
@@ -104,37 +111,96 @@ const KeyNumbers = ({ stats: { data, isLoading, error, refetch } }) => {
 
   const today = new Date().toLocaleDateString('en-CA', { timeZone: IST });
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 lg:gap-4">
-        <StatCard
-          title="Today's bookings"
-          value={number(data.today_bookings)}
-          to={`/appointments?date_from=${today}&date_to=${today}`}
-          icon={CalendarDays}
-        />
-        <StatCard
-          title="This month's revenue"
-          value={formatINR(data.this_month_revenue)}
-          caption={`All time ${formatINR(data.total_revenue)}`}
-          icon={IndianRupee}
-          className="max-lg:order-last max-lg:col-span-2"
-        />
-        <StatCard
-          title="Active salons"
-          value={`${number(data.active_salons)} of ${number(data.total_salons)}`}
-          to="/salons"
-          icon={Building2}
-        />
-      </div>
-      <p className="text-sm text-gray-500">
-        <Link to="/appointments" className="inline-block hover:underline max-lg:py-2">
-          {number(data.total_bookings)} bookings in total
-        </Link>
-        {' · '}
-        <Link to="/rm-management" className="inline-block hover:underline max-lg:py-2">
-          {number(data.total_rms)} active RMs
-        </Link>
-      </p>
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 lg:gap-4">
+      <StatCard
+        title="Today's bookings"
+        value={number(data.today_bookings)}
+        caption={`${number(data.total_bookings)} in total`}
+        to={`/appointments?date_from=${today}&date_to=${today}`}
+        icon={CalendarDays}
+        tone="blue"
+      />
+      <StatCard
+        title="This month's revenue"
+        value={formatINR(data.this_month_revenue)}
+        caption={`All time ${formatINR(data.total_revenue)}`}
+        icon={IndianRupee}
+        tone="emerald"
+      />
+      <StatCard
+        title="Active salons"
+        value={`${number(data.active_salons)} of ${number(data.total_salons)}`}
+        to="/salons"
+        icon={Building2}
+        tone="violet"
+      />
+      <StatCard title="Active RMs" value={number(data.total_rms)} to="/rm-management" icon={UsersRound} tone="amber" />
+      <StatCard
+        title="New salons"
+        value={number(sum(trends, 'new_salons'))}
+        caption="Last 30 days"
+        to="/salons"
+        icon={Store}
+        tone="violet"
+      />
+      <StatCard
+        title="Product orders"
+        value={number(sum(trends, 'product_orders'))}
+        caption="Paid, last 30 days"
+        to="/product-orders"
+        icon={ShoppingBag}
+        tone="pink"
+      />
+    </div>
+  );
+};
+
+const AXIS = { fontSize: 12, fill: '#6b7280' };
+const dayLabel = (date) => formatDate(date).replace(/ \d{4}$/, '');
+const compactINR = (value) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 }).format(value);
+
+/** One measure per chart: bookings and revenue have different scales, so never one shared axis. */
+const TrendChart = ({ title, total, children }) => (
+  <figure className="min-w-0">
+    <figcaption className="mb-2 flex items-baseline justify-between gap-2">
+      <span className="text-sm font-medium text-gray-700">{title}</span>
+      <span className="text-sm font-semibold text-gray-900">{total}</span>
+    </figcaption>
+    <div className="h-48 lg:h-56">
+      <ResponsiveContainer width="100%" height="100%">
+        {children}
+      </ResponsiveContainer>
+    </div>
+  </figure>
+);
+
+const Trends = ({ days, isLoading, error, onRetry }) => {
+  if (isLoading) return <div className="h-48 animate-pulse rounded-lg bg-gray-100 lg:h-56" />;
+  if (!days) return <ErrorState detail={getApiErrorMessage(error)} onRetry={onRetry} />;
+
+  const xAxis = <XAxis dataKey="date" tickFormatter={dayLabel} tick={AXIS} axisLine={false} tickLine={false} minTickGap={28} />;
+  const grid = <CartesianGrid vertical={false} stroke="#f3f4f6" />;
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <TrendChart title="Bookings per day" total={`${number(sum(days, 'bookings'))} total`}>
+        <BarChart data={days} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
+          {grid}
+          {xAxis}
+          <YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ fill: '#eff6ff' }} labelFormatter={formatDate} formatter={(value) => [number(value), 'Bookings']} />
+          <Bar dataKey="bookings" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={false} />
+        </BarChart>
+      </TrendChart>
+      <TrendChart title="Revenue per day" total={formatINR(sum(days, 'revenue'))}>
+        <AreaChart data={days} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+          {grid}
+          {xAxis}
+          <YAxis tickFormatter={compactINR} tick={AXIS} axisLine={false} tickLine={false} width={56} />
+          <Tooltip labelFormatter={formatDate} formatter={(value) => [formatINR(value), 'Revenue']} />
+          <Area dataKey="revenue" type="monotone" stroke="#059669" strokeWidth={2} fill="#d1fae5" fillOpacity={0.6} isAnimationActive={false} />
+        </AreaChart>
+      </TrendChart>
     </div>
   );
 };
@@ -142,16 +208,21 @@ const KeyNumbers = ({ stats: { data, isLoading, error, refetch } }) => {
 export const Dashboard = () => {
   const stats = useGetDashboardStatsQuery();
   const activity = useGetRecentActivityQuery({ limit: 100 });
+  const trends = useGetDashboardTrendsQuery(30);
 
   return (
     <div className="space-y-4 lg:space-y-6">
-      <PageHeader title="Dashboard" />
+      <PageHeader title="Dashboard" icon={LayoutDashboard} tone="blue" />
 
       <Card title="Needs attention">
         <NeedsAttention stats={stats} />
       </Card>
 
-      <KeyNumbers stats={stats} />
+      <KeyNumbers stats={stats} trends={trends.data} />
+
+      <Card title="Last 30 days">
+        <Trends days={trends.data} isLoading={trends.isLoading} error={trends.error} onRetry={trends.refetch} />
+      </Card>
 
       <Card
         title="Recent activity"

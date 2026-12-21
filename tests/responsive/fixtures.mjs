@@ -334,6 +334,9 @@ const ROUTES = [
     this_month_revenue: 1245500, total_rms: 24, today_bookings: 87, total_bookings: 45210, new_users_this_month: 5,
   }],
   [/\/admin\/recent-activity$/, list(activity)],
+  [/\/admin\/trends$/, { success: true, data: times(30, (i) => ({
+    date: ago(29 - i).slice(0, 10), bookings: 40 + ((i * 37) % 60), new_salons: i % 3, product_orders: i % 5, revenue: 250000 + ((i * 7919) % 900000),
+  })) }],
   [/\/admin\/bookings$/, list(bookings)],
   [/\/admin\/vendor-requests$/, list(requests)],
   [/\/admin\/salons$/, list(salons)],
