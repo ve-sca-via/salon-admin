@@ -38,13 +38,11 @@ describe('RMManagement', () => {
     expect(screen.getByText('Total RMs').parentElement).toHaveTextContent('3');
   });
 
-  it('shows contact links and labels every field of the edit form', async () => {
+  it('links each RM to their page and labels every field of the edit form', async () => {
     const user = userEvent.setup();
     renderPage(<RMManagement />, [userApi]);
     const row = (await screen.findByText('Asha Rao')).closest('tr');
-    await user.click(within(row).getByRole('button', { name: 'View' }));
-    expect(screen.getByRole('link', { name: 'rm1@example.com' })).toHaveAttribute('href', 'mailto:rm1@example.com');
-    await user.click(screen.getAllByRole('button', { name: 'Close' }).at(-1));
+    expect(within(row).getByRole('link', { name: 'Asha Rao' })).toHaveAttribute('href', '/rm-management/rm1');
 
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     expect(screen.getByLabelText('Full Name *')).toHaveValue('Asha Rao');

@@ -1,12 +1,22 @@
+import { TONES } from '../../config/constants';
+
 /**
  * Title row at the top of a screen. On a phone the title and its button share
  * one line and the subtitle is dropped, so the real content starts sooner.
+ * `icon` and `tone` give the screen its area's colour (see TONES).
  */
-export const PageHeader = ({ title, subtitle, actions }) => (
+export const PageHeader = ({ title, subtitle, actions, icon: Icon, tone = 'gray' }) => (
   <div className="flex items-center justify-between gap-3">
-    <div className="min-w-0">
-      <h1 className="text-xl font-bold text-gray-900 lg:text-2xl">{title}</h1>
-      {subtitle && <p className="mt-1 text-sm text-gray-500 max-sm:hidden">{subtitle}</p>}
+    <div className="flex min-w-0 items-center gap-3">
+      {Icon && (
+        <span className={`shrink-0 rounded-xl p-2 lg:p-2.5 ${TONES[tone]}`}>
+          <Icon className="h-5 w-5 lg:h-6 lg:w-6" aria-hidden />
+        </span>
+      )}
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold text-gray-900 wrap-anywhere lg:text-2xl">{title}</h1>
+        {subtitle && <div className="mt-1 text-sm text-gray-500 max-sm:hidden">{subtitle}</div>}
+      </div>
     </div>
     {actions && <div className="flex shrink-0 gap-2 max-sm:*:px-3 max-sm:*:text-sm">{actions}</div>}
   </div>

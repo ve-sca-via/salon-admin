@@ -53,7 +53,8 @@ const salons = times(14, (i) => ({
     facilities: { facility_parking: true, facility_air_conditioning: true, facility_card_payment: true },
   },
   profiles: { full_name: LONG_NAME, email: LONG_EMAIL, phone: '+919876543210' },
-  rm_profiles: { profiles: { full_name: LONG_NAME } },
+  assigned_rm: 'rm-0',
+  rm_profiles: { id: 'rm-0', employee_id: 'RM-2026-0000', profiles: { full_name: LONG_NAME } },
   vendor_id: i % 2 ? null : 'v',
   join_request_id: 'jr',
 }));
@@ -111,7 +112,6 @@ const rms = times(6, (i) => ({
   assigned_territories: ['Thiruvananthapuram', 'Kochi', 'Kozhikode'],
   manager_notes: 'Strong performer in the southern region.',
   profiles: { full_name: LONG_NAME, email: LONG_EMAIL, phone: '+919876543210', created_at: ago(200), is_active: true },
-  score_history: [{ reason: 'Salon approved: ' + LONG_SALON, points_change: 10, created_at: ago(2) }],
 }));
 
 const bookings = times(10, (i) => ({
@@ -297,6 +297,29 @@ const activity = [
   ['booking_cancelled', { booking_number: 'BK-2026-001', salon_name: LONG_SALON, customer_name: LONG_NAME }],
 ].map(([action, details], i) => ({ id: `act-${i}`, action, details, created_at: ago(i / 10), entity_id: 'convenience_fee', profiles: { full_name: LONG_NAME } }));
 
+const salonOverview = {
+  salon: { ...salons[0], rm_profiles: { ...salons[0].rm_profiles, id: 'rm-1' } },
+  onboarding: {
+    id: 'jr', owner_name: LONG_NAME, owner_email: LONG_EMAIL, documents: salons[0].documents,
+    submitted_at: ago(45), reviewed_at: ago(41), rm: { id: 'rm-0', employee_id: 'RM-2026-0000', profiles: { full_name: LONG_NAME } },
+  },
+  stats: { total_bookings: 45210, completed_bookings: 40125, cancelled_bookings: 2210, booking_value: 123456789, product_orders: 124, product_spend: 12345678 },
+  bookings: bookings.map((b) => ({ ...b, customer_name: LONG_NAME })),
+  product_orders: orders.map((o) => ({ ...o, product_order_items: o.items })),
+  activity,
+};
+
+const rmOverview = {
+  rm: rms[0],
+  salons: salons.slice(0, 8),
+  requests: times(8, (i) => ({
+    id: `jr-${i}`, business_name: salons[i].business_name, request_type: salons[i].salon_type, city: 'Thiruvananthapuram',
+    status: ['approved', 'pending', 'rejected'][i % 3], created_at: ago(50 + i), submitted_at: ago(50 + i),
+    reviewed_at: i % 3 === 1 ? null : ago(45 + i), salon_id: i % 3 === 0 ? salons[i].id : null,
+  })),
+  score_history: times(5, (i) => ({ id: `h-${i}`, action: 'approved', points: i % 4 ? 10 : -5, description: `Salon '${LONG_SALON}' approved and created`, created_at: ago(i) })),
+};
+
 const list = (data, extra = {}) => ({ success: true, data, count: data.length, total: 48, ...extra });
 
 /** First match wins, so put specific paths before general ones. */
@@ -310,8 +333,10 @@ const ROUTES = [
   [/\/admin\/bookings$/, list(bookings)],
   [/\/admin\/vendor-requests$/, list(requests)],
   [/\/admin\/salons$/, list(salons)],
+  [/\/admin\/salons\/[^/]+$/, { success: true, data: salonOverview }],
   [/\/admin\/users\/$/, list(users)],
   [/\/admin\/rms$/, list(rms)],
+  [/\/admin\/rms\/[^/]+$/, { success: true, data: rmOverview }],
   [/\/admin\/service-categories\/all-subcategories$/, list(subcategories)],
   [/\/subcategories$/, list(subcategories)],
   [/\/admin\/service-categories$/, list(categories)],

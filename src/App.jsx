@@ -30,6 +30,8 @@ const Dashboard = lazy(() => import('./pages/Dashboard').then(module => ({ defau
 const Users = lazy(() => import('./pages/Users').then(module => ({ default: module.Users })));
 const Appointments = lazy(() => import('./pages/Appointments').then(module => ({ default: module.Appointments })));
 const Salons = lazy(() => import('./pages/Salons'));
+const SalonDetail = lazy(() => import('./pages/SalonDetail'));
+const RMDetail = lazy(() => import('./pages/RMDetail'));
 const Services = lazy(() => import('./pages/Services').then(module => ({ default: module.Services })));
 const PendingSalons = lazy(() => import('./pages/PendingSalons'));
 const RMManagement = lazy(() => import('./pages/RMManagement').then(module => ({ default: module.RMManagement })));
@@ -214,6 +216,11 @@ function AppContent() {
                     <Salons />
                   </ErrorBoundary>
                 } />
+                <Route path="/salons/:salonId" element={
+                  <ErrorBoundary fallback="page">
+                    <SalonDetail />
+                  </ErrorBoundary>
+                } />
                 <Route path="/pending-salons" element={
                   <ErrorBoundary fallback="page">
                     <PendingSalons />
@@ -227,6 +234,11 @@ function AppContent() {
                 <Route path="/rm-management" element={
                   <ErrorBoundary fallback="page">
                     <RMManagement />
+                  </ErrorBoundary>
+                } />
+                <Route path="/rm-management/:rmId" element={
+                  <ErrorBoundary fallback="page">
+                    <RMDetail />
                   </ErrorBoundary>
                 } />
                 <Route path="/career-applications" element={

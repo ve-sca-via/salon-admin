@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { ArrowRightLeft } from 'lucide-react';
 import { Card, StatStrip } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
-import { DetailList, DetailSection, EmailLink, PhoneLink } from '../components/common/DetailList';
+import { DetailList } from '../components/common/DetailList';
 import { Input, Select, Textarea } from '../components/common/FormElements';
 import { SearchInput } from '../components/common/SearchInput';
 import { Table } from '../components/common/Table';
@@ -19,7 +19,7 @@ import {
 import { usePagination } from '../hooks/usePagination';
 import { buildTablePagination, paginateClient } from '../utils/pagination';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
-import { formatDate, formatDateTime } from '../utils/format';
+import { formatDate } from '../utils/format';
 import { hasChanges } from '../utils/hasChanges';
 import { listState } from '../utils/listState';
 import { suspendMessage } from '../utils/suspendMessage';
@@ -72,16 +72,10 @@ export const RMManagement = () => {
   const tablePagination = buildTablePagination(currentPage, matchingRms.length, pageSize);
 
   const [selectedRM, setSelectedRM] = useState(null);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
   const [reassignTargetId, setReassignTargetId] = useState('');
   const [editFormData, setEditFormData] = useState(editFormOf(null));
-
-  const openDetailModal = (rm) => {
-    setSelectedRM(rm);
-    setIsDetailModalOpen(true);
-  };
 
   const openEditModal = (rm) => {
     setSelectedRM(rm);
@@ -181,7 +175,12 @@ export const RMManagement = () => {
       title: (row) => [row.profiles?.full_name, row.profiles?.email, row.profiles?.phone].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
-          <div className="font-medium text-gray-900">{row.profiles?.full_name || 'N/A'}</div>
+          <Link
+            to={`/rm-management/${row.id}`}
+            className="block font-medium text-gray-900 hover:text-amber-700 hover:underline max-lg:min-h-8 lg:truncate"
+          >
+            {row.profiles?.full_name || 'N/A'}
+          </Link>
           <div className="text-sm text-gray-500">{row.profiles?.email || 'N/A'}</div>
           <div className="text-sm text-gray-500">{row.profiles?.phone || 'No phone'}</div>
         </div>
@@ -225,7 +224,7 @@ export const RMManagement = () => {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => openDetailModal(row)}
+            onClick={() => navigate(`/rm-management/${row.id}`)}
           >
             View
           </Button>
@@ -292,70 +291,6 @@ export const RMManagement = () => {
           onClearFilters={search ? () => setSearch('') : undefined}
         />
       </Card>
-
-      {/* Detail Modal */}
-      <Modal
-        isOpen={isDetailModalOpen}
-        onClose={() => setIsDetailModalOpen(false)}
-        title="RM Details & Performance"
-        footer={
-          <div className="form-actions">
-            <ModalCloseButton>Close</ModalCloseButton>
-          </div>
-        }
-      >
-        {selectedRM && (
-          <div className="space-y-4 lg:space-y-6">
-            <DetailSection title="Basic information">
-              <DetailList
-                rows={[
-                  ['Full name', selectedRM.profiles?.full_name],
-                  ['Employee ID', selectedRM.employee_id || 'Not assigned'],
-                  ['Email', selectedRM.profiles?.email && <EmailLink email={selectedRM.profiles.email} />],
-                  ['Phone', selectedRM.profiles?.phone && <PhoneLink phone={selectedRM.profiles.phone} />],
-                  ['Joining date', formatDate(formatDateForInput(selectedRM.joining_date))],
-                  ['Account created', formatDate(selectedRM.profiles?.created_at)],
-                  ['Assigned territories', selectedRM.assigned_territories?.length ? [].concat(selectedRM.assigned_territories).join(', ') : 'None assigned', { wide: true }],
-                  ['Manager notes', selectedRM.manager_notes, { wide: true }],
-                ]}
-              />
-            </DetailSection>
-
-            <DetailSection title="Performance">
-              <DetailList
-                rows={[
-                  ['Score', `${selectedRM.performance_score || 0} points`],
-                  ['Submissions', selectedRM.total_salons_added || 0],
-                  ['Approved', selectedRM.total_approved_salons || 0],
-                  ['Pending review', selectedRM.pending_requests_count || 0],
-                ]}
-              />
-            </DetailSection>
-
-            {/* Score History Preview */}
-            {selectedRM.score_history && selectedRM.score_history.length > 0 && (
-              <div>
-                <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3">Recent Score Activity</h3>
-                <div className="space-y-2 sm:max-h-64 sm:overflow-y-auto">
-                  {selectedRM.score_history.slice(0, 10).map((entry, idx) => (
-                    <div key={idx} className="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg">
-                      <div>
-                        <p className="text-sm font-medium text-gray-900">{entry.reason}</p>
-                        <p className="text-xs text-gray-500">
-                          {formatDateTime(entry.created_at)}
-                        </p>
-                      </div>
-                      <div className={`text-lg font-bold ${entry.points_change > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {entry.points_change > 0 ? '+' : ''}{entry.points_change}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
 
       {/* Edit Modal */}
       <Modal

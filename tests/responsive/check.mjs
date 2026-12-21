@@ -59,14 +59,16 @@ const SCREENS = [
     reject: steps(button('Review'), button('Reject')),
     approve: steps(button('Review'), button(/^Approve/)) } },
   { name: 'salons', path: '/salons', content: 'tbody tr', open: {
-    menu: menu(), details: button('View'), confirm: menu(/Deactivate/), reminder: steps(
+    menu: menu(), confirm: menu(/Deactivate/), reminder: steps(
       (page) => page.getByTitle('More actions').nth(1).click(),
       click('menuitem', /Payment Reminder/),
     ) } },
+  { name: 'salon-detail', path: '/salons/salon-0', content: 'main h1', open: { menu: menu() } },
   { name: 'users', path: '/users', content: 'tbody tr', open: {
     edit: button('Edit'), create: button(/^Create/), menu: menu(), delete: menu('Delete') } },
   { name: 'rm-management', path: '/rm-management', content: 'tbody tr', open: {
-    view: button('View'), edit: button('Edit'), move: menu('Move salons') } },
+    edit: button('Edit'), move: menu('Move salons') } },
+  { name: 'rm-detail', path: '/rm-management/rm-0', content: 'main h1' },
   { name: 'appointments', path: '/appointments', content: 'tbody tr', open: {
     view: button('View'),
     'wrong-dates': async (page) => {
