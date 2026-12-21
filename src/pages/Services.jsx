@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Scissors } from 'lucide-react';
+import { Pencil, Scissors } from 'lucide-react';
 import { toast } from 'react-toastify';
 import {
   useGetAllServiceCategoriesQuery,
@@ -89,8 +89,9 @@ const useItemActions = ({ noun, setActive, remove, deleteDetails }) => {
   };
 };
 
-const ItemMenu = ({ item, onToggle, onDelete, isBusy }) => (
+const ItemMenu = ({ item, onEdit, onToggle, onDelete, isBusy }) => (
   <Dropdown trigger={<DropdownTrigger label={`Actions for ${item.name}`} />}>
+    <DropdownItem icon={Pencil} label="Edit" onClick={() => onEdit(item)} />
     <DropdownItem
       label={item.is_active ? 'Deactivate' : 'Activate'}
       onClick={() => onToggle(item)}
@@ -108,6 +109,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
   const [toggleStatus, { isLoading: isToggling }] = useToggleSubcategoryStatusMutation();
   const [deleteSubcategory, { isLoading: isDeleting }] = useDeleteSubcategoryMutation();
   const [dialog, setDialog] = useState(null); // { item } while the form is open
+  const openEdit = (item) => setDialog({ item });
 
   const subcategories = data?.data || [];
 
@@ -162,15 +164,8 @@ const SubcategoryPanel = ({ category, onClose }) => {
     { header: 'Status', cell: (row) => <StatusBadge status={row.is_active ? 'active' : 'inactive'} /> },
     {
       header: 'Actions',
-      mobile: 'actions',
-      cell: (row) => (
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setDialog({ item: row })}>
-            Edit
-          </Button>
-          <ItemMenu item={row} onToggle={handleToggle} onDelete={handleDelete} isBusy={isToggling || isDeleting} />
-        </div>
-      ),
+      mobile: 'corner',
+      cell: (row) => <ItemMenu item={row} onEdit={openEdit} onToggle={handleToggle} onDelete={handleDelete} isBusy={isToggling || isDeleting} />,
     },
   ];
 
@@ -194,6 +189,7 @@ const SubcategoryPanel = ({ category, onClose }) => {
       <Table
         {...tableProps}
         columns={columns}
+        onRowClick={openEdit}
         data={subcategories}
         emptyText={'No subcategories yet. Use "+ Add Subcategory" to create one.'}
       />
@@ -225,6 +221,7 @@ export const Services = () => {
 
   const categories = categoriesData?.data || [];
   const [dialog, setDialog] = useState(null); // { item } while the form is open
+  const openEdit = (item) => setDialog({ item });
   const [expandedId, setExpandedId] = useState(null);
 
   const subcategoryCount = (category) =>
@@ -289,10 +286,7 @@ export const Services = () => {
           >
             {expandedId === row.id ? '▲ Subcategories' : '▼ Subcategories'}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => setDialog({ item: row })}>
-            Edit
-          </Button>
-          <ItemMenu item={row} onToggle={handleToggle} onDelete={handleDelete} isBusy={isToggling || isDeleting} />
+          <ItemMenu item={row} onEdit={openEdit} onToggle={handleToggle} onDelete={handleDelete} isBusy={isToggling || isDeleting} />
         </div>
       ),
     },
@@ -310,6 +304,7 @@ export const Services = () => {
         <Table
           {...tableProps}
           columns={columns}
+          onRowClick={openEdit}
           data={categories}
           emptyText={'No categories yet. Use "+ Add Category" to create the first one.'}
           pagination={buildEstimatedPagination(currentPage, categories, pageSize)}

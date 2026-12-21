@@ -149,8 +149,13 @@ describe('post list', () => {
     renderPage();
 
     await screen.findByText('Live post');
-    // One View link total — the draft has no public URL to open.
-    expect(screen.getAllByRole('link', { name: 'View' })).toHaveLength(1);
+    // Only the live post can be opened on the site; the draft has no public URL.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Actions for Live post' }));
+    expect(screen.getByRole('menuitem', { name: 'View on site' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Actions for Draft post' }));
+    expect(screen.queryByRole('menuitem', { name: 'View on site' })).toBeNull();
   });
 
   it('shows an empty state when there are no posts', async () => {
@@ -278,8 +283,8 @@ describe('navigation', () => {
     await screen.findByText('Best Hair Spa in Delhi');
 
     const row = screen.getByText('Best Hair Spa in Delhi').closest('tr');
-    expect(within(row).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'View' })).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: /^Actions for/ })).toBeInTheDocument();
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Actions for Best Hair Spa in Delhi',
+    ]);
   });
 });

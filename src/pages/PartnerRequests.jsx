@@ -6,6 +6,8 @@ import {
 import { Card, StatStrip } from '../components/common/Card';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Button } from '../components/common/Button';
+import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
+import { RefreshCw } from 'lucide-react';
 import { StatusBadge } from '../components/common/Badge';
 import { DetailList, DetailSection, EmailLink, PhoneLink } from '../components/common/DetailList';
 import { Select, Textarea } from '../components/common/FormElements';
@@ -110,16 +112,11 @@ export const PartnerRequests = () => {
     { header: 'Received', cell: (request) => formatDateTime(request.created_at) },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'inline',
       cell: (request) => (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => handleViewDetails(request)}>
-            View
-          </Button>
-          <Button size="sm" onClick={() => handleUpdateStatus(request)}>
-            Update
-          </Button>
-        </div>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${request.shop_name}`} />}>
+          <DropdownItem icon={RefreshCw} label="Update status" onClick={() => handleUpdateStatus(request)} />
+        </Dropdown>
       ),
     },
   ];
@@ -166,6 +163,7 @@ export const PartnerRequests = () => {
       <Card flush>
         <Table
           columns={columns}
+          onRowClick={handleViewDetails}
           data={requests}
           {...tableProps}
           emptyText={hasFilters ? 'No requests match your filters' : 'No partner requests yet'}

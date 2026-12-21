@@ -124,6 +124,13 @@ export const userApi = createApi({
       keepUnusedDataFor: 300,
     }),
 
+    // One RM with their salons, submitted requests and score history.
+    getRMOverview: builder.query({
+      query: (rmId) => ({ url: `/api/v1/admin/rms/${rmId}`, method: 'get' }),
+      transformResponse: (res) => res.data,
+      providesTags: ['RMs'],
+    }),
+
     // Update RM profile (admin)
     updateRMProfile: builder.mutation({
       query: ({ rmId, data }) => ({
@@ -152,6 +159,7 @@ export const {
   useUpdateUserMutation,
   useDeleteUserMutation,
   useGetAllRMsQuery,
+  useGetRMOverviewQuery,
   useUpdateRMProfileMutation,
   useReassignRMSalonsMutation,
 } = userApi;

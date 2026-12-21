@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import {
   useGetAllProductOrdersQuery,
@@ -308,9 +309,13 @@ export const ProductOrders = () => {
         return (
           <div className="flex items-center gap-3">
             <div className="flex-1 min-w-0">
-              <div className="font-medium text-gray-900 lg:truncate">
-                {profile.full_name || 'N/A'}
-              </div>
+              {row.salon_id ? (
+                <Link to={`/salons/${row.salon_id}`} className="block font-medium text-gray-900 hover:text-violet-700 hover:underline max-lg:min-h-8 lg:truncate">
+                  {profile.full_name || 'N/A'}
+                </Link>
+              ) : (
+                <div className="font-medium text-gray-900 lg:truncate">{profile.full_name || 'N/A'}</div>
+              )}
               <div className="text-sm text-gray-500">
                 {profile.phone || 'N/A'}
               </div>
@@ -325,17 +330,6 @@ export const ProductOrders = () => {
       cell: (row) => (
         <div className="font-medium text-gray-900">
           {formatINR(row.total_amount)}
-        </div>
-      ),
-    },
-    {
-      header: 'Actions',
-      mobile: 'actions',
-      cell: (row) => (
-        <div className="flex">
-          <Button size="sm" variant="outline" onClick={() => handleViewOrder(row)}>
-            View & Update
-          </Button>
         </div>
       ),
     },
@@ -370,6 +364,7 @@ export const ProductOrders = () => {
 
         <Table
           columns={columns}
+          onRowClick={handleViewOrder}
           data={paginatedOrders}
           {...tableProps}
           pagination={tablePagination}
@@ -411,7 +406,14 @@ export const ProductOrders = () => {
             <DetailSection title="Customer and delivery">
               <DetailList
                 rows={[
-                  ['Customer', selectedOrder.profiles?.full_name],
+                  [
+                    'Customer',
+                    selectedOrder.salon_id ? (
+                      <Link key="buyer" to={`/salons/${selectedOrder.salon_id}`} className="font-medium text-blue-700 hover:underline">
+                        {selectedOrder.profiles?.full_name || 'Their salon'}
+                      </Link>
+                    ) : selectedOrder.profiles?.full_name,
+                  ],
                   ['Account type', <BuyerBadge key="type" role={selectedOrder.profiles?.user_role} />],
                   ['Phone', selectedOrder.profiles?.phone && <PhoneLink phone={selectedOrder.profiles.phone} />],
                   ['Ordered', formatDateTime(selectedOrder.created_at)],

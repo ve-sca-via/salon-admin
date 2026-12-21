@@ -35,6 +35,13 @@ beforeEach(() => {
   server.use(
     http.get(`${API}/admin/stats`, () => HttpResponse.json(stats)),
     http.get(`${API}/admin/recent-activity`, () => HttpResponse.json({ data: activity })),
+    http.get(`${API}/admin/trends`, () =>
+      HttpResponse.json({
+        data: Array.from({ length: 30 }, (_, i) => ({
+          date: `2026-11-${String(i + 1).padStart(2, '0')}`, bookings: 2, new_salons: i < 4 ? 1 : 0, product_orders: 1, revenue: 1000,
+        })),
+      })
+    ),
     http.get(`${API}/admin/product-orders/`, () => HttpResponse.json(orders)),
     http.get(`${API}/partners/requests`, () => HttpResponse.json({ requests: [], total: newPartners }))
   );
@@ -66,6 +73,14 @@ describe('Dashboard', () => {
       'href',
       `/appointments?date_from=${today}&date_to=${today}`
     );
+  });
+
+  it('totals the last 30 days', async () => {
+    show();
+    expect(await screen.findByText('60 total')).toBeInTheDocument();
+    expect(screen.getByText('₹30,000')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /New salons/ })).toHaveTextContent('4');
+    expect(screen.getByRole('link', { name: /Product orders/ })).toHaveTextContent('30');
   });
 
   it('shows no zeros when the numbers fail to load, and retries', async () => {

@@ -45,6 +45,9 @@ const STICKY = 'lg:sticky lg:right-0 lg:z-10 lg:shadow-[inset_1px_0_0_#e5e7eb]';
  *
  * `column.maxWidth` (any CSS width) cuts long text with "…" on desktop; give
  * the full text with `column.title(row)`, and show it in the row's dialog too.
+ *
+ * `onRowClick(row)` opens the record when the row is clicked, or focused and
+ * Enter is pressed. Clicks on links, buttons and menus in the row are left alone.
  */
 export const Table = ({
   columns,
@@ -58,6 +61,7 @@ export const Table = ({
   emptyText = 'No data available',
   onClearFilters,
   renderExpanded,
+  onRowClick,
 }) => {
   const topRef = useRef(null);
 
@@ -93,6 +97,15 @@ export const Table = ({
   const changePage = (page) => {
     onPageChange(page);
     if (topRef.current?.getBoundingClientRect().top < 0) topRef.current.scrollIntoView();
+  };
+
+  const openRow = (event, row) => {
+    // Menus render in a portal, but React still bubbles their clicks up to the row.
+    if (!event.currentTarget.contains(event.target)) return;
+    if (event.target.closest('a, button, input, select, textarea, label')) return;
+    // Selecting text (to copy a phone number, say) is not a click on the row.
+    if (window.getSelection()?.toString()) return;
+    onRowClick(row);
   };
 
   return (
@@ -131,7 +144,12 @@ export const Table = ({
             const expanded = renderExpanded?.(row);
             return (
               <Fragment key={row.id ?? rowIdx}>
-                <tr className="group/row max-lg:relative max-lg:grid max-lg:grid-flow-dense max-lg:grid-cols-2 max-lg:content-start max-lg:gap-x-3 max-lg:gap-y-2.5 max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:p-3 lg:hover:bg-gray-50">
+                <tr
+                  onClick={onRowClick ? (event) => openRow(event, row) : undefined}
+                  onKeyDown={onRowClick ? (event) => event.key === 'Enter' && event.target === event.currentTarget && onRowClick(row) : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  className={`group/row ${onRowClick ? 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset max-lg:active:bg-gray-50' : ''} max-lg:relative max-lg:grid max-lg:grid-flow-dense max-lg:grid-cols-2 max-lg:content-start max-lg:gap-x-3 max-lg:gap-y-2.5 max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:bg-white max-lg:p-3 lg:hover:bg-gray-50`}
+                >
                   {columns.map((column, colIdx) => {
                     const place = column.mobile || 'default';
                     const isLabelled = place === 'default' || place === 'wide';

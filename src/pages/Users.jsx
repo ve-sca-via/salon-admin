@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { 
   useGetAllUsersQuery, 
@@ -17,7 +17,7 @@ import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { StatusBadge } from '../components/common/Badge';
 import { SearchInput } from '../components/common/SearchInput';
-import { Trash2, UserCheck, UserX } from 'lucide-react';
+import { Pencil, Trash2, UserCheck, UserX } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { ROLES, ROLE_LABELS, CREATABLE_ROLES } from '../config/constants';
 import { usePagination } from '../hooks/usePagination';
@@ -66,6 +66,13 @@ const generateStrongPassword = () => {
 
 const newCreateForm = () => ({ ...EMPTY_CREATE_FORM, password: generateStrongPassword() });
 
+/** An RM opens their RM page; a vendor or business buyer opens their salon. */
+const pageOf = (user) => {
+  if (user.user_role === 'relationship_manager') return `/rm-management/${user.id}`;
+  if (user.salon_id) return `/salons/${user.salon_id}`;
+  return null;
+};
+
 const STATUS_FILTERS = [
   { value: '', label: 'All Statuses' },
   { value: 'active', label: 'Active' },
@@ -80,6 +87,7 @@ const editFormOf = (user) => ({
 });
 
 export const Users = () => {
+  const navigate = useNavigate();
   // RTK Query hooks
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -373,7 +381,13 @@ export const Users = () => {
       title: (row) => [row.full_name, displayEmail(row.email, row.phone)].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
-          <div className="font-medium text-gray-900">{row.full_name || 'N/A'}</div>
+          {pageOf(row) ? (
+            <Link to={pageOf(row)} className="block font-medium text-gray-900 hover:text-blue-700 hover:underline max-lg:min-h-8 lg:truncate">
+              {row.full_name || 'N/A'}
+            </Link>
+          ) : (
+            <div className="font-medium text-gray-900">{row.full_name || 'N/A'}</div>
+          )}
           <div className="text-sm text-gray-500">{displayEmail(row.email, row.phone)}</div>
         </div>
       ),
@@ -401,14 +415,12 @@ export const Users = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'corner',
       cell: (row) => (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => handleEdit(row)}>
-            Edit
-          </Button>
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.full_name || row.email}`} />}>
+          <DropdownItem icon={Pencil} label="Edit" onClick={() => handleEdit(row)} />
           {row.user_role !== ROLES.ADMIN && (
-            <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.full_name || row.email}`} />}>
+            <>
               <DropdownItem
                 icon={row.is_active === false ? UserCheck : UserX}
                 label={row.is_active === false ? 'Reactivate' : 'Suspend'}
@@ -423,9 +435,9 @@ export const Users = () => {
                 onClick={() => handleDelete(row)}
                 disabled={isDeleting}
               />
-            </Dropdown>
+            </>
           )}
-        </div>
+        </Dropdown>
       ),
     },
   ];
@@ -475,6 +487,7 @@ export const Users = () => {
 
         <Table
           columns={columns}
+          onRowClick={(row) => (pageOf(row) ? navigate(pageOf(row)) : handleEdit(row))}
           data={users}
           {...tableProps}
           pagination={tablePagination}

@@ -44,10 +44,17 @@ beforeEach(() => {
 });
 
 describe('ProductOrders', () => {
+  it("links a buyer who has a salon to the salon's page", async () => {
+    orders = [order({ salon_id: 's9' }), order({ id: 'o2', order_number: 'ORD-2', profiles: { full_name: 'Walk In' } })];
+    renderPage(<ProductOrders />, [productOrderApi]);
+    expect(await screen.findByRole('link', { name: 'Asha Rao' })).toHaveAttribute('href', '/salons/s9');
+    expect(screen.queryByRole('link', { name: 'Walk In' })).toBeNull();
+  });
+
   it('cancels a paid order only after a warning that it does not refund', async () => {
     const user = userEvent.setup();
     renderPage(<ProductOrders />, [productOrderApi]);
-    await user.click(await screen.findByRole('button', { name: 'View & Update' }));
+    await user.click(await screen.findByText('ORD-1'));
     await user.selectOptions(screen.getByLabelText('Update Order Status'), 'cancelled');
 
     await user.click(screen.getByRole('button', { name: 'Update Status' }));
@@ -66,7 +73,7 @@ describe('ProductOrders', () => {
   it('marks delivered only after confirming', async () => {
     const user = userEvent.setup();
     renderPage(<ProductOrders />, [productOrderApi]);
-    await user.click(await screen.findByRole('button', { name: 'View & Update' }));
+    await user.click(await screen.findByText('ORD-1'));
     await user.selectOptions(screen.getByLabelText('Update Order Status'), 'delivered');
     await user.click(screen.getByRole('button', { name: 'Update Status' }));
     const dialog = await answerConfirm(user, 'Mark order ORD-1 as delivered?', 'Cancel');

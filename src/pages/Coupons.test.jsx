@@ -12,6 +12,7 @@
  * toast is mocked so we can assert success / 409-conflict messaging.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
@@ -96,7 +97,7 @@ function renderPage() {
   });
   return render(
     <Provider store={store}>
-      {withConfirm(<Coupons />)}
+      <MemoryRouter>{withConfirm(<Coupons />)}</MemoryRouter>
     </Provider>
   );
 }
@@ -268,7 +269,7 @@ describe('Coupons (admin)', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('SAVE20');
-    await user.click(screen.getByRole('button', { name: /^edit$/i }));
+    await user.click(screen.getByText('SAVE20').closest('tr'));
     await user.click(screen.getByRole('checkbox', { name: 'Active' }));
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
 
@@ -286,7 +287,7 @@ describe('Coupons (admin)', () => {
     renderPage();
     await screen.findByText('SAVE20');
 
-    await user.click(screen.getByRole('button', { name: /^edit$/i }));
+    await user.click(screen.getByText('SAVE20').closest('tr'));
 
     const codeInput = screen.getByPlaceholderText('SAVE20');
     expect(codeInput).toBeDisabled();
