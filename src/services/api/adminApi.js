@@ -25,6 +25,15 @@ export const adminApi = createApi({
       refetchOnMountOrArgChange: 120, // Only refetch if data is 2+ min old (optimized - was true)
     }),
     
+    // Per-day bookings, new salons, paid product orders and revenue, oldest first.
+    getDashboardTrends: builder.query({
+      query: (days = 30) => ({ url: '/api/v1/admin/trends', method: 'get', params: { days } }),
+      transformResponse: (res) => res.data,
+      providesTags: ['DashboardStats'],
+      keepUnusedDataFor: 180,
+      refetchOnMountOrArgChange: 120,
+    }),
+
     // Get recent activity logs
     getRecentActivity: builder.query({
       query: ({ limit = 10 } = {}) => ({
@@ -42,5 +51,6 @@ export const adminApi = createApi({
 
 export const {
   useGetDashboardStatsQuery,
+  useGetDashboardTrendsQuery,
   useGetRecentActivityQuery,
 } = adminApi;

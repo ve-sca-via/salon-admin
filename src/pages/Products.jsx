@@ -28,7 +28,7 @@ import { FilterChips } from '../components/common/FilterChips';
 import { SearchInput } from '../components/common/SearchInput';
 import { Dropdown, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { toast } from 'react-toastify';
-import { Image as ImageIcon, X } from 'lucide-react';
+import { Image as ImageIcon, Pencil, X } from 'lucide-react';
 import { useConfirm } from '../hooks/useConfirm';
 import { usePagination } from '../hooks/usePagination';
 import { useVisibleErrors } from '../hooks/useVisibleErrors';
@@ -452,11 +452,10 @@ const Products = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'corner',
       cell: (row) => (
-        <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => handleOpenEdit(row)}>Edit</Button>
         <Dropdown trigger={<DropdownTrigger label={`Actions for ${row.name}`} />}>
+          <DropdownItem icon={Pencil} label="Edit" onClick={() => handleOpenEdit(row)} />
           <DropdownItem
             label={row.is_active ? 'Deactivate' : 'Activate'}
             variant={row.is_active ? 'warning' : 'success'}
@@ -468,7 +467,6 @@ const Products = () => {
             onClick={() => handleToggleFeatured(row)}
           />
         </Dropdown>
-        </div>
       ),
     },
   ];
@@ -776,6 +774,7 @@ const Products = () => {
       <Card flush>
         <Table
           columns={columns}
+          onRowClick={handleOpenEdit}
           {...tableProps}
           data={products}
           emptyText={hasFilters ? 'No products match your filters' : 'No products yet. Use "Add Product" to create one.'}

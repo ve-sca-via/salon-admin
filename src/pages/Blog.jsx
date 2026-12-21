@@ -11,7 +11,7 @@
  */
 
 import { useState } from 'react';
-import { Archive, RotateCcw } from 'lucide-react';
+import { Archive, ExternalLink, RotateCcw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   useGetAllBlogPostsQuery,
@@ -169,33 +169,23 @@ const Blog = () => {
     },
     {
       header: 'Actions',
-      mobile: 'actions',
+      mobile: 'inline',
       accessor: 'actions',
       cell: (post) => (
-        <div className="flex items-center gap-2 max-lg:*:min-h-9">
-          <Button size="sm" variant="outline" onClick={() => navigate(`/blog/${post.id}/edit`)}>
-            Edit
-          </Button>
-
+        <Dropdown trigger={<DropdownTrigger label={`Actions for ${post.title}`} />}>
           {blogStatus(post) === 'live' && (
-            <a
-              href={`${FRONTEND_URL}/blog/${post.slug}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center max-lg:flex-1 px-3 py-1.5 text-sm font-medium rounded-lg border-2 border-gray-300 text-gray-700 hover:border-gray-400"
-            >
-              View
-            </a>
+            <DropdownItem
+              icon={ExternalLink}
+              label="View on site"
+              onClick={() => window.open(`${FRONTEND_URL}/blog/${post.slug}`, '_blank', 'noopener,noreferrer')}
+            />
           )}
-
-          <Dropdown trigger={<DropdownTrigger label={`Actions for ${post.title}`} />}>
-            {post.status === 'archived' ? (
-              <DropdownItem icon={RotateCcw} label="Restore as draft" disabled={isRestoring} onClick={() => handleRestore(post)} />
-            ) : (
-              <DropdownItem icon={Archive} label="Archive" variant="error" disabled={isArchiving} onClick={() => handleArchive(post)} />
-            )}
-          </Dropdown>
-        </div>
+          {post.status === 'archived' ? (
+            <DropdownItem icon={RotateCcw} label="Restore as draft" disabled={isRestoring} onClick={() => handleRestore(post)} />
+          ) : (
+            <DropdownItem icon={Archive} label="Archive" variant="error" disabled={isArchiving} onClick={() => handleArchive(post)} />
+          )}
+        </Dropdown>
       ),
     },
   ];
@@ -240,6 +230,7 @@ const Blog = () => {
       <Card flush>
         <Table
           columns={columns}
+          onRowClick={(post) => navigate(`/blog/${post.id}/edit`)}
           data={posts}
           {...tableProps}
           pagination={{ currentPage: page, pageSize: PAGE_SIZE, totalCount: total }}

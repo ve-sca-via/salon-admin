@@ -21,6 +21,7 @@ import { notificationApi } from '../../services/api/notificationApi';
 import { useDispatch } from 'react-redux';
 import { useFeatures } from '../../hooks/useFeatures';
 import { NAV_GROUPS, isActivePath } from './navItems';
+import { TONES } from '../../config/constants';
 
 /** Fixed column from lg up. Below that, a drawer controlled by MainLayout. */
 export const Sidebar = ({ isOpen = false, onClose }) => {
@@ -189,7 +190,9 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
                   }`}
                 >
                   <span className="flex items-center gap-3">
-                    <span className={active ? 'text-white' : 'text-gray-600'}>{item.icon}</span>
+                    <span className={`rounded-md p-1 ${active ? 'bg-white/20 text-white' : TONES[item.tone]}`}>
+                      <item.icon className="h-4 w-4" aria-hidden />
+                    </span>
                     <span>{item.label}</span>
                     {/* Staff-only marker: this item is on screen because you are
                         internal, and the client cannot see it. */}

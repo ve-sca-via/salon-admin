@@ -59,6 +59,13 @@ export const salonApi = createApi({
       refetchOnReconnect: true,
     }),
 
+    // One salon with its RM, bookings, product orders and activity.
+    getSalonOverview: builder.query({
+      query: (salonId) => ({ url: `/api/v1/admin/salons/${salonId}`, method: 'get' }),
+      transformResponse: (res) => res.data,
+      providesTags: (result, error, salonId) => [{ type: 'Salon', id: salonId }],
+    }),
+
     // Get pending salons (vendor join requests)
     getPendingSalons: builder.query({
       query: ({ limit = 50, offset = 0 } = {}) => ({
@@ -210,7 +217,7 @@ export const salonApi = createApi({
         url: `/api/v1/admin/salons/${salonId}/send-payment-reminder`,
         method: 'post',
       }),
-      invalidatesTags: ['RecentActivity'],
+      invalidatesTags: (result, error, salonId) => ['RecentActivity', { type: 'Salon', id: salonId }],
     }),
   }),
 });
@@ -218,6 +225,7 @@ export const salonApi = createApi({
 export const {
   useGetAllSalonsQuery,
   useGetSalonDirectoryQuery,
+  useGetSalonOverviewQuery,
   useGetPendingSalonsQuery,
   useApproveVendorRequestMutation,
   useResendApprovalEmailMutation,

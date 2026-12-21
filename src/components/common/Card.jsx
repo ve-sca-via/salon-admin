@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { TONES } from '../../config/constants';
 
 /**
  * `flush` is for cards that hold a Table: below lg the rows are cards
@@ -26,7 +27,7 @@ export const Card = ({ title, subtitle, children, className = '', actions, flush
 };
 
 /** One headline number. With `to` the whole card is a link; without it, it is plain. */
-export const StatCard = ({ title, value, caption, to, icon: Icon, className = '' }) => {
+export const StatCard = ({ title, value, caption, to, icon: Icon, tone = 'gray', className = '' }) => {
   const content = (
     <>
       <div className="min-w-0">
@@ -35,7 +36,7 @@ export const StatCard = ({ title, value, caption, to, icon: Icon, className = ''
         {caption && <p className="text-xs text-gray-500 lg:text-sm">{caption}</p>}
       </div>
       {Icon && (
-        <span className="shrink-0 rounded-lg bg-gray-100 p-2 text-gray-600 max-sm:hidden">
+        <span className={`shrink-0 rounded-lg p-2 max-sm:hidden ${TONES[tone]}`}>
           <Icon className="h-5 w-5" aria-hidden />
         </span>
       )}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useGetAllAppointmentsQuery } from '../services/api/appointmentApi';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
@@ -193,7 +194,13 @@ export const Appointments = () => {
 
         return (
           <div>
-            <div className="font-medium text-gray-900">{salonName}</div>
+            {row.salon_id ? (
+              <Link to={`/salons/${row.salon_id}`} className="block font-medium text-gray-900 hover:text-violet-700 hover:underline max-lg:min-h-8 lg:truncate">
+                {salonName}
+              </Link>
+            ) : (
+              <div className="font-medium text-gray-900">{salonName}</div>
+            )}
             {salonCity && <div className="text-sm text-gray-500">{salonCity}</div>}
           </div>
         );
@@ -220,15 +227,6 @@ export const Appointments = () => {
     {
       header: 'Amount',
       cell: (row) => formatINR(row.final_amount || row.total_amount || 0),
-    },
-    {
-      header: 'Actions',
-      mobile: 'inline',
-      cell: (row) => (
-        <Button size="sm" variant="outline" onClick={() => handleView(row)}>
-          View
-        </Button>
-      ),
     },
   ];
 
@@ -281,6 +279,7 @@ export const Appointments = () => {
         ) : (
         <Table
           columns={columns}
+          onRowClick={handleView}
           {...tableProps}
           data={appointments}
           emptyText={hasFilters ? 'No appointments match your filters' : 'No appointments yet'}
