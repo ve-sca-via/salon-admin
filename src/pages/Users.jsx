@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { 
   useGetAllUsersQuery, 
@@ -65,6 +65,13 @@ const generateStrongPassword = () => {
 };
 
 const newCreateForm = () => ({ ...EMPTY_CREATE_FORM, password: generateStrongPassword() });
+
+/** An RM opens their RM page; a vendor or business buyer opens their salon. */
+const pageOf = (user) => {
+  if (user.user_role === 'relationship_manager') return `/rm-management/${user.id}`;
+  if (user.salon_id) return `/salons/${user.salon_id}`;
+  return null;
+};
 
 const STATUS_FILTERS = [
   { value: '', label: 'All Statuses' },
@@ -373,7 +380,13 @@ export const Users = () => {
       title: (row) => [row.full_name, displayEmail(row.email, row.phone)].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
-          <div className="font-medium text-gray-900">{row.full_name || 'N/A'}</div>
+          {pageOf(row) ? (
+            <Link to={pageOf(row)} className="block font-medium text-gray-900 hover:text-blue-700 hover:underline max-lg:min-h-8 lg:truncate">
+              {row.full_name || 'N/A'}
+            </Link>
+          ) : (
+            <div className="font-medium text-gray-900">{row.full_name || 'N/A'}</div>
+          )}
           <div className="text-sm text-gray-500">{displayEmail(row.email, row.phone)}</div>
         </div>
       ),

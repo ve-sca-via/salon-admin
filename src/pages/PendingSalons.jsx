@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Table } from '../components/common/Table';
@@ -318,7 +319,13 @@ export const PendingSalons = () => {
       title: (row) => [row.rm_profile?.profiles?.full_name, row.rm_profile?.profiles?.email].filter(Boolean).join(', '),
       cell: (row) => (
         <div>
-          <div className="font-medium text-gray-900">{row.rm_profile?.profiles?.full_name || 'Unknown'}</div>
+          {row.rm_id ? (
+            <Link to={`/rm-management/${row.rm_id}`} className="block font-medium text-gray-900 hover:text-amber-700 hover:underline max-lg:min-h-8 lg:truncate">
+              {row.rm_profile?.profiles?.full_name || 'Unknown'}
+            </Link>
+          ) : (
+            <div className="font-medium text-gray-900">Unknown</div>
+          )}
           <div className="text-sm text-gray-500">{row.rm_profile?.profiles?.email || 'N/A'}</div>
           <div className="text-xs text-blue-600 mt-1">Score: {row.rm_profile?.total_score || 0}</div>
         </div>
@@ -424,7 +431,14 @@ export const PendingSalons = () => {
             <DetailSection title="Submitted by">
               <DetailList
                 rows={[
-                  ['Relationship manager', rm?.profiles?.full_name || 'Unknown'],
+                  [
+                    'Relationship manager',
+                    selectedRequest.rm_id ? (
+                      <Link key="rm" to={`/rm-management/${selectedRequest.rm_id}`} className="font-medium text-blue-700 hover:underline">
+                        {rm?.profiles?.full_name || 'Unknown'}
+                      </Link>
+                    ) : 'Unknown',
+                  ],
                   ['RM score', `${rm?.total_score || 0} points`],
                   ['RM email', rm?.profiles?.email && <EmailLink email={rm.profiles.email} />],
                   ['RM phone', rm?.profiles?.phone && <PhoneLink phone={rm.profiles.phone} />],

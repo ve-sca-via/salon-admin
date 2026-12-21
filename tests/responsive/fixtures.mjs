@@ -62,6 +62,7 @@ const salons = times(14, (i) => ({
 const requests = salons.slice(0, 10).map((s, i) => ({
   ...s,
   id: `req-${i}`,
+  rm_id: 'rm-0',
   request_type: i % 2 ? 'regular_buyer' : 'salon',
   outlet: 'single',
   is_gst: true,
@@ -96,6 +97,7 @@ const users = times(10, (i) => ({
   email: LONG_EMAIL,
   phone: '+919876543210',
   user_role: ROLES[i % 5],
+  salon_id: 'salon-0',
   is_active: i % 3 !== 2,
   created_at: ago(i * 9),
 }));
@@ -117,6 +119,7 @@ const rms = times(6, (i) => ({
 const bookings = times(10, (i) => ({
   id: `b-${i}`,
   booking_number: `BK-2026-00${i}`,
+  salon_id: 'salon-0',
   booking_date: ago(i).slice(0, 10),
   time_slots: ['10:30 AM'],
   status: ['pending', 'confirmed', 'completed', 'cancelled', 'no_show'][i % 5],
@@ -161,6 +164,7 @@ const orders = times(10, (i) => ({
   created_at: ago(i),
   courier_name: i % 5 === 1 ? 'Delhivery' : '',
   tracking_number: i % 5 === 1 ? 'DLV1234567890123' : '',
+  salon_id: i % 3 ? 'salon-0' : null,
   profiles: { full_name: LONG_NAME, phone: '+919876543210', user_role: ['vendor', 'regular_buyer', 'customer'][i % 3] },
   shipping_address: { street: '4th Floor, Prestige Commercial Complex', city: 'Thiruvananthapuram', state: 'Kerala', postal_code: '695001', country: 'India', phone: '+919876543210' },
   items: [

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useGetAllAppointmentsQuery } from '../services/api/appointmentApi';
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
@@ -193,7 +194,13 @@ export const Appointments = () => {
 
         return (
           <div>
-            <div className="font-medium text-gray-900">{salonName}</div>
+            {row.salon_id ? (
+              <Link to={`/salons/${row.salon_id}`} className="block font-medium text-gray-900 hover:text-violet-700 hover:underline max-lg:min-h-8 lg:truncate">
+                {salonName}
+              </Link>
+            ) : (
+              <div className="font-medium text-gray-900">{salonName}</div>
+            )}
             {salonCity && <div className="text-sm text-gray-500">{salonCity}</div>}
           </div>
         );

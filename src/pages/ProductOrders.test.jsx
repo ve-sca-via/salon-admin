@@ -44,6 +44,13 @@ beforeEach(() => {
 });
 
 describe('ProductOrders', () => {
+  it("links a buyer who has a salon to the salon's page", async () => {
+    orders = [order({ salon_id: 's9' }), order({ id: 'o2', order_number: 'ORD-2', profiles: { full_name: 'Walk In' } })];
+    renderPage(<ProductOrders />, [productOrderApi]);
+    expect(await screen.findByRole('link', { name: 'Asha Rao' })).toHaveAttribute('href', '/salons/s9');
+    expect(screen.queryByRole('link', { name: 'Walk In' })).toBeNull();
+  });
+
   it('cancels a paid order only after a warning that it does not refund', async () => {
     const user = userEvent.setup();
     renderPage(<ProductOrders />, [productOrderApi]);

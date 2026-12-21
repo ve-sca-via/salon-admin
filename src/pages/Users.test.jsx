@@ -40,7 +40,7 @@ beforeEach(() => {
     row({ id: 'u2', full_name: 'Ravi RM', email: 'rm@example.com', user_role: 'relationship_manager' }),
     row({ id: 'u3', full_name: 'Old Customer', email: 'c@example.com', user_role: 'customer', is_active: false }),
     row({ id: 'u4', full_name: 'Main Admin', email: 'admin@example.com', user_role: 'admin' }),
-    row({ id: 'u5', full_name: 'Salon Owner', email: 'v@example.com', user_role: 'vendor' }),
+    row({ id: 'u5', full_name: 'Salon Owner', email: 'v@example.com', user_role: 'vendor', salon_id: 's5' }),
   ];
   requestLog = [];
   server.use(
@@ -82,6 +82,13 @@ const chooseAction = async (user, name, action) => {
 const rowOf = async (name) => (await screen.findByText(name)).closest('tr');
 
 describe('Users (admin)', () => {
+  it('links an RM to their page and an owner to their salon', async () => {
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'Ravi RM' })).toHaveAttribute('href', '/rm-management/u2');
+    expect(screen.getByRole('link', { name: 'Salon Owner' })).toHaveAttribute('href', '/salons/s5');
+    expect(screen.queryByRole('link', { name: 'Old Customer' })).toBeNull();
+  });
+
   it('labels business buyers and offers them in the role filter', async () => {
     renderPage();
     const buyer = await rowOf('Asha Buyer');
