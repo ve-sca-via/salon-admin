@@ -386,7 +386,7 @@ export const ShopCollections = () => {
             <span className="text-sm font-medium text-gray-700">Show in the shop</span>
           </label>
 
-          <fieldset className="space-y-3 border-t border-gray-100 pt-4">
+          <fieldset className="min-w-0 space-y-3 border-t border-gray-100 pt-4">
             <legend className="text-sm font-medium text-gray-700">Products ({items.length})</legend>
             <p className="text-xs text-gray-500">
               Shown in this order. Hidden and out-of-stock products are left out of the shop automatically.
