@@ -38,6 +38,7 @@ import { hasChanges } from '../utils/hasChanges';
 import { listState } from '../utils/listState';
 import { buildTablePagination } from '../utils/pagination';
 import { StockAdjustModal } from '../components/products/StockAdjustModal';
+import { CardPreview } from '../components/products/CardPreview';
 
 
 // =====================================================
@@ -60,6 +61,7 @@ const EMPTY_FORM = {
   weight: '',
   b2b_discount_price: '',
   b2b_discount_percentage: '',
+  badge_label: '',
 };
 
 
@@ -250,6 +252,7 @@ const Products = () => {
     setOptional('tags', tags.length ? tags : null);
     setOptional('b2b_discount_price', number(form.b2b_discount_price));
     setOptional('b2b_discount_percentage', number(form.b2b_discount_percentage));
+    setOptional('badge_label', text(form.badge_label));
 
     return payload;
   };
@@ -315,6 +318,7 @@ const Products = () => {
       weight: product.weight || '',
       b2b_discount_price: product.b2b_discount_price ?? '',
       b2b_discount_percentage: product.b2b_discount_percentage ?? '',
+      badge_label: product.badge_label || '',
     }, product);
     setIsEditModalOpen(true);
   };
@@ -405,6 +409,7 @@ const Products = () => {
         <div className="flex flex-col items-start gap-1 max-lg:flex-row max-lg:flex-wrap">
           <StatusBadge status={row.is_active ? 'active' : 'inactive'} />
           {row.is_featured && <Badge variant="info">Featured</Badge>}
+          {row.badge_label && <Badge>{row.badge_label}</Badge>}
         </div>
       ),
     },
@@ -559,6 +564,28 @@ const Products = () => {
           value={form.brand}
           onChange={(e) => updateField('brand', e.target.value)}
           placeholder="e.g., L'Oréal, Dove"
+        />
+      </div>
+
+      {/* Badge, with the card as the shop shows it */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <Input
+          label="Card badge"
+          value={form.badge_label}
+          onChange={(e) => updateField('badge_label', e.target.value)}
+          placeholder="e.g., New, Salon favourite"
+          maxLength={20}
+          help="Shown on the product's photo in the shop. Only claim what is true; leave blank for none."
+          className="flex-1"
+        />
+        <CardPreview
+          name={form.name}
+          brand={form.brand}
+          category={form.category}
+          image={form.image_urls.find((u) => u.trim()) || pendingFiles[0]?.previewUrl}
+          badge={form.badge_label.trim()}
+          price={form.price}
+          discountPrice={form.discount_price}
         />
       </div>
 

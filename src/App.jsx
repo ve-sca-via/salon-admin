@@ -40,6 +40,7 @@ const PartnerRequests = lazy(() => import('./pages/PartnerRequests').then(module
 const SystemConfig = lazy(() => import('./pages/SystemConfig').then(module => ({ default: module.SystemConfig })));
 const Products = lazy(() => import('./pages/Products'));
 const Banners = lazy(() => import('./pages/Banners'));
+const Shop = lazy(() => import('./pages/Shop'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const ProductOrders = lazy(() => import('./pages/ProductOrders').then(module => ({ default: module.ProductOrders })));
 const Coupons = lazy(() => import('./pages/Coupons'));
@@ -264,6 +265,11 @@ function AppContent() {
                 <Route path="/banners" element={
                   <ErrorBoundary fallback="page">
                     <Banners />
+                  </ErrorBoundary>
+                } />
+                <Route path="/shop" element={
+                  <ErrorBoundary fallback="page">
+                    <Shop />
                   </ErrorBoundary>
                 } />
                 {/* Feature-gated ('push_notifications'): 404 page for the client

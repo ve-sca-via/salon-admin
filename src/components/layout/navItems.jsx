@@ -12,6 +12,7 @@ import {
   Scissors,
   Settings,
   ShoppingBag,
+  ShoppingBasket,
   Store,
   TicketPercent,
   UserRound,
@@ -119,6 +120,12 @@ export const NAV_GROUPS = [
         tone: 'emerald',
         label: 'Coupons',
       },
+      {
+        path: '/shop',
+        icon: ShoppingBasket,
+        tone: 'pink',
+        label: 'Shop',
+      },
     ],
   },
   {
@@ -128,7 +135,7 @@ export const NAV_GROUPS = [
         path: '/banners',
         icon: Image,
         tone: 'sky',
-        label: 'Home Banners',
+        label: 'Banners',
       },
       {
         path: '/blog',

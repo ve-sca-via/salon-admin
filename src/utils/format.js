@@ -32,3 +32,13 @@ export const formatINR = (value) => {
   });
   return `${amount < 0 ? '−' : ''}₹${digits}`;
 };
+
+/** ISO datetime <-> <input type="datetime-local"> value, in the browser's time zone. */
+export const isoToLocalInput = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+export const localInputToIso = (val) => (val ? new Date(val).toISOString() : null);

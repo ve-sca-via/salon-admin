@@ -106,6 +106,9 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       case '/products':
         dispatch(productApi.util.prefetch('getAllProducts', {}, { force: false }));
         break;
+      case '/shop':
+        dispatch(productApi.util.prefetch('getShopCategories', undefined, { force: false }));
+        break;
       case '/banners':
         dispatch(bannerApi.util.prefetch('getAllBanners', undefined, { force: false }));
         break;
