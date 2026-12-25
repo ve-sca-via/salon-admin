@@ -152,6 +152,7 @@ const products = times(10, (i) => ({
   image_urls: i % 3 ? [IMG, IMG, IMG] : [],
   tags: ['bestseller', 'organic'],
   weight: '250ml',
+  badge_label: i % 4 === 0 ? 'Salon favourite' : null,
 }));
 
 const orders = times(10, (i) => ({
@@ -191,6 +192,7 @@ const coupons = times(8, (i) => ({
   valid_from: ago(10),
   valid_until: ahead(30),
   is_active: i % 3 !== 2,
+  show_in_shop: i % 3 === 2,
 }));
 
 const banners = times(4, (i) => ({
@@ -200,6 +202,37 @@ const banners = times(4, (i) => ({
   link_url: 'https://www.lubist.com/salons/thiruvananthapuram?utm_source=banner&utm_campaign=festive',
   is_active: i % 2 === 0,
   sort_order: i,
+  placement: i % 2 ? 'shop' : 'home',
+  audience: ['all', 'b2b', 'retail', 'all'][i],
+}));
+
+const shopCategories = times(7, (i) => ({
+  id: `sc-${i}`,
+  name: i === 1 ? 'Professional Salon Equipment & Furniture' : ['Hair Care', 'x', 'Skin Care', 'Makeup', 'Nail Care', 'Sun Care', 'Body Care'][i],
+  slug: `cat-${i}`,
+  image_url: i % 3 ? IMG : null,
+  sort_order: i,
+  is_active: i !== 4,
+  product_count: i * 3,
+}));
+
+const collectionItems = times(6, (i) => ({
+  product_id: `p-${i}`,
+  sort_order: i,
+  name: products[i].name,
+  image_url: IMG,
+  is_active: products[i].is_active,
+  stock_quantity: products[i].stock_quantity,
+}));
+
+const shopCollections = [
+  { kind: 'flash_deal', title: 'Weekend flash deal on professional hair colour and care', ends_at: ahead(2) },
+  { kind: 'row', title: 'Salon favourites', subtitle: 'Professional picks from Matrix, Wella, Schwarzkopf and L’Oréal Professionnel' },
+  { kind: 'row', title: 'Summer skin', starts_at: ahead(20), ends_at: ahead(60) },
+  { kind: 'row', title: 'Bulk-buy for your salon', audience: 'b2b', is_active: false },
+].map((c, i) => ({
+  id: `col-${i}`, slug: `col-${i}`, subtitle: null, image_url: null, audience: 'all', is_active: true,
+  starts_at: null, ends_at: null, sort_order: i, items: i === 3 ? [] : collectionItems, ...c,
 }));
 
 const post = (i) => ({
@@ -362,6 +395,8 @@ const ROUTES = [
   [/\/admin\/product-orders\/$/, orders],
   [/\/admin\/coupons$/, coupons],
   [/\/banners\/admin\/all$/, { banners, total: 4 }],
+  [/\/shop\/admin\/categories$/, { success: true, categories: shopCategories }],
+  [/\/shop\/admin\/collections$/, { success: true, collections: shopCollections }],
   [/\/blog\/admin\/all$/, { posts: times(6, post), total: 48 }],
   [/\/blog\/admin\/[^/]+$/, { post: post(1) }],
   [/\/blog\/tags$/, { tags: ['hair', 'skin', 'bridal'] }],

@@ -99,3 +99,31 @@ describe('editing a product', () => {
     });
   });
 });
+
+describe('card badge', () => {
+  it('previews the badge on the shop card while typing, and saves it', async () => {
+    const user = userEvent.setup();
+    await openEdit(user);
+
+    await user.type(screen.getByLabelText('Card badge'), 'Salon favourite');
+    const preview = screen.getByRole('figure', { name: 'Shop card preview' });
+    expect(preview).toHaveTextContent('Salon favourite');
+    expect(preview).toHaveTextContent('20% off');
+
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(saved).not.toBeNull());
+    expect(saved.badge_label).toBe('Salon favourite');
+  });
+
+  it('sends null when the badge is emptied', async () => {
+    product.badge_label = 'New';
+    const user = userEvent.setup();
+    await openEdit(user);
+
+    await user.clear(screen.getByLabelText('Card badge'));
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(saved).not.toBeNull());
+    expect(saved.badge_label).toBeNull();
+    delete product.badge_label;
+  });
+});

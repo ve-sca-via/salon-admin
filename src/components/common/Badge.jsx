@@ -61,6 +61,9 @@ const STATUSES = {
   sending: { variant: 'warning', label: 'Sending…' },
   sent: { variant: 'success', label: 'Sent' },
   expired: { variant: 'warning', label: 'Expired' },
+  // Shop collections
+  ended: { variant: 'default', label: 'Ended' },
+  hidden: { variant: 'default', label: 'Hidden' },
   // Feature flags
   internal: { variant: 'warning', label: 'Internal' },
   enabled: { variant: 'success', label: 'Enabled' },

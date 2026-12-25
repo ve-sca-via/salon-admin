@@ -1,15 +1,16 @@
 /**
- * Banners.jsx - Admin Home-Carousel Banner Management
+ * Banners.jsx - Admin Carousel Banner Management
  *
- * Manage the mobile home-screen carousel without an app release:
- * - Ordered list with thumbnails (move up / down to reorder)
- * - Create / Edit modal with single-image upload (Cloudinary) + optional link
+ * Manage the home-screen and shop carousels without an app release:
+ * - Ordered list with thumbnails (move up / down to reorder), filtered by placement
+ * - Create / Edit modal with single-image upload (Cloudinary) + optional link,
+ *   placement and audience
  * - Toggle active, soft-delete
  *
  * Follows the same patterns as Products.jsx (Card, Button, Modal, Badge, toast).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Eye, EyeOff, Trash2 } from 'lucide-react';
 import {
   useGetAllBannersQuery,
@@ -22,20 +23,25 @@ import {
 import { Card } from '../components/common/Card';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
-import { Input } from '../components/common/FormElements';
+import { Input, Select } from '../components/common/FormElements';
+import { FilterChips } from '../components/common/FilterChips';
 import { Modal, ModalCloseButton } from '../components/common/Modal';
 import { Dropdown, DropdownDivider, DropdownItem, DropdownTrigger } from '../components/common/Dropdown';
 import { ErrorState } from '../components/common/ErrorState';
-import { StatusBadge } from '../components/common/Badge';
+import { Badge, StatusBadge } from '../components/common/Badge';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
+import { usePendingImage } from '../hooks/usePendingImage';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { hasChanges } from '../utils/hasChanges';
+import { AUDIENCES, toOptions } from '../utils/shop';
 
 const EMPTY_FORM = {
   title: '',
   image_url: '',
   link_url: '',
+  placement: 'home',
+  audience: 'all',
   is_active: true,
 };
 
@@ -45,20 +51,26 @@ const formOf = (banner) =>
         title: banner.title || '',
         image_url: banner.image_url || '',
         link_url: banner.link_url || '',
+        placement: banner.placement || 'home',
+        audience: banner.audience || 'all',
         is_active: banner.is_active ?? true,
       }
     : EMPTY_FORM;
+
+const PLACEMENTS = { home: 'Home carousel', shop: 'Shop page' };
 
 const nameOf = (banner) => (banner.title ? `"${banner.title}"` : 'this untitled banner');
 
 const Banners = () => {
   const confirm = useConfirm();
-  const { data, isLoading, error, refetch } = useGetAllBannersQuery();
+  const [placementFilter, setPlacementFilter] = useState('');
+  const { data, isLoading, error, refetch } = useGetAllBannersQuery(placementFilter || undefined);
   const [createBanner, { isLoading: isCreating }] = useCreateBannerMutation();
   const [updateBanner, { isLoading: isUpdating }] = useUpdateBannerMutation();
   const [reorderBanners, { isLoading: isReordering }] = useReorderBannersMutation();
   const [deleteBanner, { isLoading: isDeleting }] = useDeleteBannerMutation();
-  const [uploadImage] = useUploadBannerImageMutation();
+  const [uploadImage, { isLoading: isUploading }] = useUploadBannerImageMutation();
+  const image = usePendingImage();
 
   const banners = data?.banners || [];
 
@@ -66,34 +78,28 @@ const Banners = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selected, setSelected] = useState(null); // null = create
   const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [pendingFile, setPendingFile] = useState(null); // { file, previewUrl }
-  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef(null);
 
   const updateField = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
 
-  // Revoke object URLs when the pending preview changes / unmounts.
-  useEffect(() => {
-    return () => {
-      if (pendingFile?.previewUrl) URL.revokeObjectURL(pendingFile.previewUrl);
-    };
-  }, [pendingFile]);
+  const blankForm = { ...EMPTY_FORM, placement: placementFilter || 'home' };
 
   const resetForm = () => {
     setForm({ ...EMPTY_FORM });
     setSelected(null);
-    setPendingFile(null);
+    image.clear();
   };
 
   const openCreate = () => {
     resetForm();
+    setForm(blankForm);
     setIsModalOpen(true);
   };
 
   const openEdit = (banner) => {
     setSelected(banner);
     setForm(formOf(banner));
-    setPendingFile(null);
+    image.clear();
     setIsModalOpen(true);
   };
 
@@ -106,26 +112,17 @@ const Banners = () => {
   const handleImageSelect = (e) => {
     const file = (e.target.files || [])[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image exceeds the 5MB size limit');
-      return;
-    }
-    if (pendingFile?.previewUrl) URL.revokeObjectURL(pendingFile.previewUrl);
-    setPendingFile({ file, previewUrl: URL.createObjectURL(file) });
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    image.pick(file);
+    e.target.value = '';
   };
 
-  const previewSrc = pendingFile?.previewUrl || form.image_url || '';
+  const previewSrc = image.pending?.previewUrl || form.image_url || '';
   const isFormValid = Boolean(previewSrc); // an image (existing or pending) is required
 
   const confirmHide = (banner) =>
     confirm({
       title: 'Hide banner?',
-      message: `Customers will no longer see ${nameOf(banner)} on the app's home screen. You can show it again at any time.`,
+      message: `Customers will no longer see ${nameOf(banner)}. You can show it again at any time.`,
       confirmLabel: 'Hide banner',
       tone: 'danger',
     });
@@ -138,20 +135,13 @@ const Banners = () => {
     }
     if (selected?.is_active && !form.is_active && !(await confirmHide(selected))) return;
     try {
-      // Upload the pending file first (if any) to get a Cloudinary URL.
-      let imageUrl = form.image_url;
-      if (pendingFile) {
-        setIsUploading(true);
-        const result = await uploadImage(pendingFile.file).unwrap();
-        imageUrl = result?.url || '';
-        setIsUploading(false);
-        if (!imageUrl) throw new Error('Upload did not return a URL');
-      }
-
+      const imageUrl = await image.upload(uploadImage, form.image_url);
       const payload = {
         title: form.title.trim() || undefined,
         image_url: imageUrl,
         link_url: form.link_url.trim() || undefined,
+        placement: form.placement,
+        audience: form.audience,
         is_active: form.is_active,
       };
 
@@ -159,12 +149,7 @@ const Banners = () => {
         // On update, send link_url/title even when cleared so they can be removed.
         await updateBanner({
           bannerId: selected.id,
-          data: {
-            title: form.title.trim(),
-            image_url: imageUrl,
-            link_url: form.link_url.trim(),
-            is_active: form.is_active,
-          },
+          data: { ...payload, title: form.title.trim(), link_url: form.link_url.trim() },
         }).unwrap();
         toast.success('Banner updated');
       } else {
@@ -173,7 +158,6 @@ const Banners = () => {
       }
       closeModal();
     } catch (error) {
-      setIsUploading(false);
       toast.error(getApiErrorMessage(error, 'Failed to save banner'));
     }
   };
@@ -183,7 +167,7 @@ const Banners = () => {
     if (banner.is_active && !(await confirmHide(banner))) return;
     try {
       await updateBanner({ bannerId: banner.id, data: { is_active: !banner.is_active } }).unwrap();
-      toast.success(banner.is_active ? 'Banner hidden' : 'Banner is showing in the app');
+      toast.success(banner.is_active ? 'Banner hidden' : 'Banner is showing');
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Failed to update the banner'));
     }
@@ -193,7 +177,7 @@ const Banners = () => {
   const handleDelete = async (banner) => {
     const confirmed = await confirm({
       title: 'Delete banner?',
-      message: `This deletes ${nameOf(banner)} and removes it from the app. To only take it off the home screen for now, hide it instead.`,
+      message: `This deletes ${nameOf(banner)} for good. To only take it down for now, hide it instead.`,
       confirmLabel: 'Delete banner',
       tone: 'danger',
     });
@@ -230,10 +214,21 @@ const Banners = () => {
   return (
     <div className="space-y-4 lg:space-y-6">
       <PageHeader
-        title="Home Banners"
-        subtitle={`Manage the app home-screen carousel${data ? ` (${banners.length} banner${banners.length !== 1 ? 's' : ''})` : ''}. Order here is the order shown in the app.`}
+        title="Banners"
+        subtitle={`Carousels on the home screen and the shop page${data ? ` (${banners.length} banner${banners.length !== 1 ? 's' : ''})` : ''}. Order here is the order shown.`}
         actions={<Button variant="primary" onClick={openCreate}>+ Add Banner</Button>}
       />
+
+      <Card>
+        <FilterChips
+          label="Placement"
+          showLabel
+          options={[{ value: '', label: 'All' }, ...toOptions(PLACEMENTS)]}
+          value={placementFilter}
+          onChange={setPlacementFilter}
+          className="lg:p-4"
+        />
+      </Card>
 
       {/* List */}
       <Card>
@@ -244,7 +239,7 @@ const Banners = () => {
         ) : banners.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-gray-500">No banners yet.</p>
-            <p className="text-sm text-gray-400 mt-1">Add one to populate the app home carousel.</p>
+            <p className="text-sm text-gray-400 mt-1">Add one to fill this carousel.</p>
           </div>
         ) : (
           <ul className="divide-y divide-gray-100">
@@ -278,7 +273,7 @@ const Banners = () => {
                 <span className="text-xs font-semibold text-gray-400 w-5 text-center max-lg:hidden">{index + 1}</span>
 
                 {/* Thumbnail */}
-                <div className="w-20 h-14 sm:w-24 sm:h-16 lg:w-32 rounded-lg border overflow-hidden flex-shrink-0 bg-gray-50">
+                <div className="w-16 h-11 sm:w-24 sm:h-16 lg:w-32 rounded-lg border overflow-hidden flex-shrink-0 bg-gray-50">
                   {banner.image_url ? (
                     <img src={banner.image_url} alt={banner.title || 'Banner'} className="w-full h-full object-cover" />
                   ) : (
@@ -292,8 +287,10 @@ const Banners = () => {
                   {banner.link_url && (
                     <div className="text-xs text-blue-600 truncate mt-0.5" title={banner.link_url}>{banner.link_url}</div>
                   )}
-                  <div className="mt-1">
+                  <div className="mt-1 flex flex-wrap gap-1">
                     <StatusBadge status={banner.is_active ? 'active' : 'inactive'} label={banner.is_active ? 'Showing' : 'Hidden'} />
+                    <Badge variant="primary">{banner.placement === 'shop' ? 'Shop' : 'Home'}</Badge>
+                    {banner.audience && banner.audience !== 'all' && <Badge>{AUDIENCES[banner.audience]}</Badge>}
                   </div>
                 </div>
 
@@ -329,7 +326,7 @@ const Banners = () => {
         onClose={closeModal}
         title={selected ? 'Edit Banner' : 'Add New Banner'}
         size="md"
-        isDirty={Boolean(pendingFile) || hasChanges(form, formOf(selected))}
+        isDirty={Boolean(image.pending) || hasChanges(form, selected ? formOf(selected) : blankForm)}
         isBusy={isCreating || isUpdating || isUploading}
         footer={
           <div className="form-actions">
@@ -341,16 +338,49 @@ const Banners = () => {
         }
       >
         <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Select
+              label="Placement"
+              value={form.placement}
+              onChange={(e) => updateField('placement', e.target.value)}
+              options={toOptions(PLACEMENTS)}
+            />
+            <Select
+              label="Shown to"
+              value={form.audience}
+              onChange={(e) => updateField('audience', e.target.value)}
+              options={toOptions(AUDIENCES)}
+            />
+          </div>
+
           {/* Image */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Banner Image *</label>
-            <div className="w-full aspect-[2/1] max-h-48 rounded-lg border-2 border-dashed border-gray-300 overflow-hidden bg-gray-50 flex items-center justify-center mb-2">
-              {previewSrc ? (
-                <img src={previewSrc} alt="Banner preview" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-sm text-gray-400">No image selected</span>
-              )}
-            </div>
+            {form.placement === 'shop' && previewSrc ? (
+              // The shop shows banners at 2:1, rounded, without a frame: 88% of a phone's width, half the page on desktop.
+              <div className="mb-2 flex flex-wrap items-end gap-4">
+                <figure>
+                  <div className="aspect-[2/1] w-44 overflow-hidden rounded-2xl">
+                    <img src={previewSrc} alt="Banner on a phone" className="h-full w-full object-cover" />
+                  </div>
+                  <figcaption className="mt-1 text-xs text-gray-500">Phone</figcaption>
+                </figure>
+                <figure>
+                  <div className="aspect-[2/1] w-64 overflow-hidden rounded-[20px]">
+                    <img src={previewSrc} alt="Banner on desktop" className="h-full w-full object-cover" />
+                  </div>
+                  <figcaption className="mt-1 text-xs text-gray-500">Desktop</figcaption>
+                </figure>
+              </div>
+            ) : (
+              <div className="w-full aspect-[2/1] max-h-48 rounded-lg border-2 border-dashed border-gray-300 overflow-hidden bg-gray-50 flex items-center justify-center mb-2">
+                {previewSrc ? (
+                  <img src={previewSrc} alt="Banner preview" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-sm text-gray-400">No image selected</span>
+                )}
+              </div>
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -366,7 +396,7 @@ const Banners = () => {
             >
               {previewSrc ? 'Change image' : 'Select image'}
             </button>
-            <p className="mt-1 text-xs text-gray-500">JPG, PNG, or WebP • Max 5MB • Wide (2:1) images look best</p>
+            <p className="mt-1 text-xs text-gray-500">JPG, PNG, or WebP • Max 5MB • 2:1, ideally 1600×800</p>
           </div>
 
           {/* Title */}
@@ -394,7 +424,7 @@ const Banners = () => {
               onChange={(e) => updateField('is_active', e.target.checked)}
               className="h-4 w-4 text-orange-600 focus:ring-orange-500 border-gray-300 rounded"
             />
-            <span className="text-sm font-medium text-gray-700">Active (visible in the app)</span>
+            <span className="text-sm font-medium text-gray-700">Active (visible to customers)</span>
           </label>
         </div>
       </Modal>

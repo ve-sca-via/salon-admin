@@ -99,7 +99,12 @@ const SCREENS = [
       button('Update Status'),
     ) } },
   { name: 'coupons', path: '/coupons', content: 'tbody tr', open: { create: button(/Add Coupon/), edit: row(), menu: menu(), confirm: menu('Deactivate') } },
-  { name: 'banners', path: '/banners', content: 'main li', open: { create: button(/Add Banner/), delete: menu('Delete') } },
+  { name: 'banners', path: '/banners', content: 'main li', open: {
+    create: button(/Add Banner/), 'edit-shop': button('Edit', 1), delete: menu('Delete') } },
+  { name: 'shop', path: '/shop', content: 'main li', open: {
+    create: button(/Add Category/), edit: button('Edit', 1), menu: menu() } },
+  { name: 'shop-collections', path: '/shop?tab=collections', content: 'main li', open: {
+    create: button(/Add Collection/), edit: button('Edit'), menu: menu() } },
   { name: 'notifications', path: '/notifications', content: '[data-testid=campaign-row]', open: {
     create: button(/New notification/), test: button('Test'), schedule: menu('Schedule') } },
   { name: 'blog', path: '/blog', content: 'tbody tr', open: { menu: menu(), confirm: menu('Archive') } },

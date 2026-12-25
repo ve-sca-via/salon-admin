@@ -1,7 +1,7 @@
 /**
  * Banner Management API - RTK Query
  *
- * Handles home-carousel banner CRUD + ordering for the admin panel.
+ * Handles carousel banner CRUD + ordering (home and shop placements) for the admin panel.
  * Uses the same axiosBaseQuery pattern as productApi, salonApi, etc.
  */
 
@@ -18,9 +18,10 @@ export const bannerApi = createApi({
     // LIST (Admin — includes inactive)
     // ========================================
     getAllBanners: builder.query({
-      query: () => ({
+      query: (placement) => ({
         url: '/api/v1/banners/admin/all',
         method: 'get',
+        params: placement ? { placement } : undefined,
       }),
       providesTags: (result) =>
         result?.banners

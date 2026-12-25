@@ -193,6 +193,29 @@ describe('Coupons (admin)', () => {
     expect(await screen.findByText('NEWYEAR')).toBeInTheDocument();
   });
 
+  it('offers "Show in shop" only for product coupons, and sends it', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('SAVE20');
+
+    await user.click(screen.getByRole('button', { name: /add coupon/i }));
+    expect(screen.queryByLabelText(/Show in shop/)).not.toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('SAVE20'), 'shop10');
+    await user.type(screen.getByPlaceholderText('20% off services'), '10% off products');
+    await user.type(screen.getAllByRole('spinbutton')[0], '10');
+    await user.selectOptions(screen.getByLabelText('Applies to'), 'product');
+    expect(screen.getByText(/A hidden code still works at checkout/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Show in shop/));
+    await user.click(screen.getByRole('button', { name: /create coupon/i }));
+
+    await waitFor(() => {
+      const post = requestLog.find((r) => r.method === 'POST');
+      expect(post.body).toMatchObject({ code: 'SHOP10', applies_to: 'product', show_in_shop: true });
+    });
+    const row = (await screen.findByText('SHOP10')).closest('tr');
+    expect(within(row).getByText('In shop')).toBeInTheDocument();
+  });
+
   it('shows the 409 conflict message when the code already exists', async () => {
     const user = userEvent.setup();
     server.use(

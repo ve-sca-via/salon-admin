@@ -32,7 +32,7 @@ import { useConfirm } from '../hooks/useConfirm';
 import { usePagination } from '../hooks/usePagination';
 import { useVisibleErrors } from '../hooks/useVisibleErrors';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
-import { formatDate, formatINR } from '../utils/format';
+import { formatDate, formatINR, isoToLocalInput, localInputToIso } from '../utils/format';
 import { hasChanges } from '../utils/hasChanges';
 import { listState } from '../utils/listState';
 import { buildTablePagination, paginateClient } from '../utils/pagination';
@@ -80,15 +80,6 @@ const couponStatus = (c) => {
   return 'active';
 };
 
-/** ISO datetime <-> <input type="datetime-local"> value. */
-const isoToLocalInput = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-const localInputToIso = (val) => (val ? new Date(val).toISOString() : null);
 
 
 // =====================================================
@@ -111,6 +102,7 @@ const EMPTY_FORM = {
   valid_from: '',
   valid_until: '',
   is_active: true,
+  show_in_shop: false,
 };
 
 
@@ -215,6 +207,8 @@ const Coupons = () => {
       next.salon_id = '';
       if (next.first_time_scope === 'vendor') next.first_time_scope = '';
     }
+    // Only product coupons can be advertised in the shop (backend rule).
+    if (field === 'applies_to' && value !== 'product') next.show_in_shop = false;
     return next;
   });
 
@@ -237,6 +231,7 @@ const Coupons = () => {
       usage_limit_per_user: numOrNull(form.usage_limit_per_user),
       valid_from: localInputToIso(form.valid_from),
       valid_until: localInputToIso(form.valid_until),
+      show_in_shop: form.show_in_shop,
     };
     if (form.scope === 'vendor') payload.salon_id = form.salon_id;
     return payload;
@@ -252,6 +247,7 @@ const Coupons = () => {
     usage_limit_per_user: numOrNull(form.usage_limit_per_user),
     valid_until: localInputToIso(form.valid_until),
     is_active: form.is_active,
+    ...(form.applies_to === 'product' && { show_in_shop: form.show_in_shop }),
   });
 
 
@@ -301,6 +297,7 @@ const Coupons = () => {
       valid_from: isoToLocalInput(coupon.valid_from),
       valid_until: isoToLocalInput(coupon.valid_until),
       is_active: coupon.is_active ?? true,
+      show_in_shop: coupon.show_in_shop ?? false,
     }, coupon);
     setIsEditModalOpen(true);
   };
@@ -358,7 +355,10 @@ const Coupons = () => {
       title: (row) => `${row.code}: ${row.title}`,
       cell: (row) => (
         <div>
-          <div className="font-mono font-semibold text-gray-900">{row.code}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono font-semibold text-gray-900">{row.code}</span>
+            {row.show_in_shop && <Badge variant="success" size="sm">In shop</Badge>}
+          </div>
           <div className="text-sm text-gray-600">{row.title}</div>
         </div>
       ),
@@ -597,6 +597,23 @@ const Coupons = () => {
           {...errorProps('valid_until')}
         />
       </div>
+
+      {form.applies_to === 'product' && (
+        <label className="flex items-start gap-2 cursor-pointer pt-1">
+          <input
+            type="checkbox"
+            checked={form.show_in_shop}
+            onChange={(e) => updateField('show_in_shop', e.target.checked)}
+            className="mt-0.5 h-4 w-4 text-orange-600 focus:ring-orange-500 border-gray-300 rounded"
+          />
+          <span>
+            <span className="block text-sm font-medium text-gray-700">Show in shop</span>
+            <span className="block text-xs text-gray-500">
+              Advertised on the shop page and product pages. A hidden code still works at checkout for anyone who has it.
+            </span>
+          </span>
+        </label>
+      )}
 
       {/* Active toggle (edit only) */}
       {isEdit && (
