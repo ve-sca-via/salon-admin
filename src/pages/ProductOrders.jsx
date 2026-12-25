@@ -87,7 +87,7 @@ const ShippingAddress = ({ address }) => {
   const place = [address.city, address.state].filter(Boolean).join(', ');
   return (
     <>
-      {[address.street, [place, address.postal_code].filter(Boolean).join(' '), address.country].filter(Boolean).join('\n')}
+      {[address.full_name, address.street, [place, address.postal_code].filter(Boolean).join(' '), address.country].filter(Boolean).join('\n')}
       {address.phone && <span className="block">Contact: <PhoneLink phone={address.phone} /></span>}
     </>
   );
