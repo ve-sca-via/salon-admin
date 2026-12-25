@@ -27,7 +27,7 @@ import { useVisibleErrors } from '../../hooks/useVisibleErrors';
 import { getApiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDateTime, isoToLocalInput, localInputToIso } from '../../utils/format';
 import { hasChanges } from '../../utils/hasChanges';
-import { AUDIENCES, collectionStatus, toOptions } from '../../utils/shop';
+import { AUDIENCES, toOptions } from '../../utils/shop';
 
 const KINDS = { row: 'Product row', flash_deal: 'Flash deal' };
 
@@ -75,9 +75,14 @@ const findErrors = (form) => {
   return errors;
 };
 
-const STATUS_LABELS = { live: 'Live', scheduled: 'Scheduled', ended: 'Ended', hidden: 'Hidden' };
+const collectionStatus = (c) => {
+  const now = Date.now();
+  if (!c.is_active) return 'hidden';
+  if (c.starts_at && new Date(c.starts_at).getTime() > now) return 'scheduled';
+  if (c.ends_at && new Date(c.ends_at).getTime() <= now) return 'ended';
+  return 'live';
+};
 
-/** "Ends in 5h 03m 09s", ticking. */
 const Countdown = ({ endsAt }) => {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -86,6 +91,7 @@ const Countdown = ({ endsAt }) => {
   }, []);
   const left = Math.max(0, Math.floor((new Date(endsAt).getTime() - now) / 1000));
   const pad = (n) => String(n).padStart(2, '0');
+  if (left === 0) return <span className="text-xs font-medium text-gray-500">Ended just now</span>;
   return (
     <span className="font-mono text-xs font-medium text-orange-700">
       Ends in {Math.floor(left / 3600)}h {pad(Math.floor((left % 3600) / 60))}m {pad(left % 60)}s
@@ -106,13 +112,12 @@ const Thumb = ({ src }) => (
   </div>
 );
 
-/** Product rows and flash deals on the shop page: what, for whom, when, and in what order. */
 export const ShopCollections = () => {
   const confirm = useConfirm();
   const { data, isLoading, error, refetch } = useGetShopCollectionsQuery();
   const [createCollection, { isLoading: isCreating }] = useCreateShopCollectionMutation();
   const [updateCollection, { isLoading: isUpdating }] = useUpdateShopCollectionMutation();
-  const [setItems, { isLoading: isSettingItems }] = useSetShopCollectionItemsMutation();
+  const [saveItems, { isLoading: isSavingItems }] = useSetShopCollectionItemsMutation();
   const [reorderCollections, { isLoading: isReordering }] = useReorderShopCollectionsMutation();
   const [deleteCollection] = useDeleteShopCollectionMutation();
   const [uploadImage, { isLoading: isUploading }] = useUploadProductImageMutation();
@@ -121,7 +126,7 @@ export const ShopCollections = () => {
   const collections = data?.collections || [];
   const [editing, setEditing] = useState(null); // null = closed, {} = new
   const [form, setForm] = useState(EMPTY_FORM);
-  const [items, setItemsDraft] = useState([]);
+  const [items, setItems] = useState([]);
   const [search, setSearch] = useState('');
   const updateField = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
   const { formRef, errorProps, checkForm, reset: resetErrors } = useVisibleErrors(findErrors(form));
@@ -135,12 +140,12 @@ export const ShopCollections = () => {
   const savedIds = (editing?.items || []).map((i) => i.product_id);
   const itemIds = items.map((i) => i.product_id);
   const itemsChanged = itemIds.join() !== savedIds.join();
-  const isBusy = isCreating || isUpdating || isSettingItems || isUploading;
+  const isBusy = isCreating || isUpdating || isSavingItems || isUploading;
 
   const open = (collection = {}) => {
     setEditing(collection);
     setForm(formOf(collection));
-    setItemsDraft(collection.items || []);
+    setItems(collection.items || []);
     setSearch('');
     image.clear();
     resetErrors();
@@ -160,6 +165,11 @@ export const ShopCollections = () => {
     if (editing.is_active && !form.is_active && !(await confirmHide(editing))) return;
     try {
       const imageUrl = await image.upload(uploadImage, form.image_url);
+      if (image.pending) {
+        // Keep the upload, so a retry after a failed item save doesn't send the file again.
+        updateField('image_url', imageUrl);
+        image.clear();
+      }
       const fields = {
         title: form.title.trim(),
         subtitle: form.subtitle.trim() || null,
@@ -181,7 +191,14 @@ export const ShopCollections = () => {
         id = created.collection.id;
         setEditing(created.collection); // a retry after a failed item save must not create it twice
       }
-      if (itemsChanged) await setItems({ collectionId: id, productIds: itemIds }).unwrap();
+      if (itemsChanged) {
+        try {
+          await saveItems({ collectionId: id, productIds: itemIds }).unwrap();
+        } catch (err) {
+          toast.error(getApiErrorMessage(err, 'The collection is saved but its products are not. Save again to retry.'));
+          return;
+        }
+      }
       toast.success(editing.id ? 'Collection saved' : 'Collection added');
       close();
     } catch (err) {
@@ -220,6 +237,7 @@ export const ShopCollections = () => {
       await reorderCollections(next.map((c, i) => ({ id: c.id, sort_order: i }))).unwrap();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Failed to reorder collections'));
+      throw err;
     }
   };
 
@@ -252,7 +270,7 @@ export const ShopCollections = () => {
                     <div className="truncate font-medium text-gray-900">{collection.title}</div>
                     {collection.subtitle && <div className="truncate text-sm text-gray-500">{collection.subtitle}</div>}
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                      <StatusBadge status={status} label={STATUS_LABELS[status]} />
+                      <StatusBadge status={status} />
                       <Badge variant={collection.kind === 'flash_deal' ? 'warning' : 'primary'}>{KINDS[collection.kind]}</Badge>
                       {collection.audience !== 'all' && <Badge>{AUDIENCES[collection.audience]}</Badge>}
                       <span className={collection.items.length ? '' : 'text-amber-700'}>
@@ -391,7 +409,7 @@ export const ShopCollections = () => {
                           size="sm"
                           variant="outline"
                           disabled={added}
-                          onClick={() => setItemsDraft((prev) => [...prev, itemOfProduct(p)])}
+                          onClick={() => setItems((prev) => [...prev, itemOfProduct(p)])}
                           aria-label={`Add ${p.name}`}
                         >
                           {added ? 'Added' : 'Add'}
@@ -407,7 +425,7 @@ export const ShopCollections = () => {
                 items={items}
                 getKey={(i) => i.product_id}
                 getLabel={(i) => i.name}
-                onReorder={setItemsDraft}
+                onReorder={setItems}
                 renderItem={(item) => (
                   <>
                     <Thumb src={item.image_url} />
@@ -421,7 +439,7 @@ export const ShopCollections = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setItemsDraft((prev) => prev.filter((i) => i.product_id !== item.product_id))}
+                      onClick={() => setItems((prev) => prev.filter((i) => i.product_id !== item.product_id))}
                       aria-label={`Remove ${item.name}`}
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-red-50 hover:text-red-600"
                     >

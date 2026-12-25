@@ -62,7 +62,7 @@ export const productApi = createApi({
         method: 'post',
         data: productData,
       }),
-      invalidatesTags: [{ type: 'Products', id: 'LIST' }],
+      invalidatesTags: [{ type: 'Products', id: 'LIST' }, 'ShopCategories', 'ShopCollections'],
     }),
 
     // ========================================
@@ -93,6 +93,8 @@ export const productApi = createApi({
       invalidatesTags: (result, error, { productId }) => [
         { type: 'Product', id: productId },
         { type: 'Products', id: 'LIST' },
+        'ShopCategories',
+        'ShopCollections',
       ],
     }),
 
@@ -105,7 +107,7 @@ export const productApi = createApi({
         method: 'delete',
         params: { hard },
       }),
-      invalidatesTags: [{ type: 'Products', id: 'LIST' }],
+      invalidatesTags: [{ type: 'Products', id: 'LIST' }, 'ShopCategories', 'ShopCollections'],
     }),
 
     // ========================================
@@ -121,6 +123,7 @@ export const productApi = createApi({
         { type: 'Products', id: productId },
         { type: 'Products', id: 'LIST' },
         { type: 'StockMovements', id: productId },
+        'ShopCollections',
       ],
     }),
 

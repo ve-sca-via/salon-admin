@@ -8,14 +8,15 @@ const ARROW =
  * An ordered list the admin rearranges: drag a row with the mouse, or use the
  * arrows (keyboard and touch, where HTML drag-and-drop doesn't work).
  * `onReorder` gets the items in their new order. The new order shows straight
- * away and gives way to `items` when the caller passes a new array.
+ * away and gives way to `items` when the caller passes a new array, or snaps
+ * back if `onReorder` returns a promise that rejects.
  */
-export const SortableList = ({ items, getKey, getLabel, onReorder, disabled = false, renderItem, className = '' }) => {
+export const SortableList = ({ items, getKey, getLabel, onReorder, disabled = false, renderItem }) => {
   const [shown, setShown] = useState({ source: items, order: items });
   const [dragging, setDragging] = useState(null);
   const [over, setOver] = useState(null);
   if (shown.source !== items) setShown({ source: items, order: items });
-  const order = shown.source === items ? shown.order : items;
+  const order = shown.order;
 
   const move = (from, to) => {
     if (from === null || to < 0 || to >= order.length || from === to) return;
@@ -23,7 +24,7 @@ export const SortableList = ({ items, getKey, getLabel, onReorder, disabled = fa
     const [item] = next.splice(from, 1);
     next.splice(to, 0, item);
     setShown({ source: items, order: next });
-    onReorder(next);
+    Promise.resolve(onReorder(next)).catch(() => setShown({ source: items, order: items }));
   };
 
   const endDrag = () => {
@@ -32,7 +33,7 @@ export const SortableList = ({ items, getKey, getLabel, onReorder, disabled = fa
   };
 
   return (
-    <ul className={`divide-y divide-gray-100 ${className}`}>
+    <ul className="divide-y divide-gray-100">
       {order.map((item, index) => (
         <li
           key={getKey(item)}
@@ -80,7 +81,7 @@ export const SortableList = ({ items, getKey, getLabel, onReorder, disabled = fa
               ▼
             </button>
           </div>
-          {renderItem(item, index)}
+          {renderItem(item)}
         </li>
       ))}
     </ul>

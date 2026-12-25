@@ -10,7 +10,7 @@
  * Follows the same patterns as Products.jsx (Card, Button, Modal, Badge, toast).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Eye, EyeOff, Trash2 } from 'lucide-react';
 import {
   useGetAllBannersQuery,
@@ -31,6 +31,7 @@ import { ErrorState } from '../components/common/ErrorState';
 import { Badge, StatusBadge } from '../components/common/Badge';
 import { toast } from 'react-toastify';
 import { useConfirm } from '../hooks/useConfirm';
+import { usePendingImage } from '../hooks/usePendingImage';
 import { getApiErrorMessage } from '../utils/apiErrorMessage';
 import { hasChanges } from '../utils/hasChanges';
 import { AUDIENCES, toOptions } from '../utils/shop';
@@ -68,7 +69,8 @@ const Banners = () => {
   const [updateBanner, { isLoading: isUpdating }] = useUpdateBannerMutation();
   const [reorderBanners, { isLoading: isReordering }] = useReorderBannersMutation();
   const [deleteBanner, { isLoading: isDeleting }] = useDeleteBannerMutation();
-  const [uploadImage] = useUploadBannerImageMutation();
+  const [uploadImage, { isLoading: isUploading }] = useUploadBannerImageMutation();
+  const image = usePendingImage();
 
   const banners = data?.banners || [];
 
@@ -76,35 +78,28 @@ const Banners = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selected, setSelected] = useState(null); // null = create
   const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [pendingFile, setPendingFile] = useState(null); // { file, previewUrl }
-  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef(null);
 
   const updateField = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
 
-  // Revoke object URLs when the pending preview changes / unmounts.
-  useEffect(() => {
-    return () => {
-      if (pendingFile?.previewUrl) URL.revokeObjectURL(pendingFile.previewUrl);
-    };
-  }, [pendingFile]);
+  const blankForm = { ...EMPTY_FORM, placement: placementFilter || 'home' };
 
   const resetForm = () => {
     setForm({ ...EMPTY_FORM });
     setSelected(null);
-    setPendingFile(null);
+    image.clear();
   };
 
   const openCreate = () => {
     resetForm();
-    if (placementFilter) setForm({ ...EMPTY_FORM, placement: placementFilter });
+    setForm(blankForm);
     setIsModalOpen(true);
   };
 
   const openEdit = (banner) => {
     setSelected(banner);
     setForm(formOf(banner));
-    setPendingFile(null);
+    image.clear();
     setIsModalOpen(true);
   };
 
@@ -117,20 +112,11 @@ const Banners = () => {
   const handleImageSelect = (e) => {
     const file = (e.target.files || [])[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image exceeds the 5MB size limit');
-      return;
-    }
-    if (pendingFile?.previewUrl) URL.revokeObjectURL(pendingFile.previewUrl);
-    setPendingFile({ file, previewUrl: URL.createObjectURL(file) });
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    image.pick(file);
+    e.target.value = '';
   };
 
-  const previewSrc = pendingFile?.previewUrl || form.image_url || '';
+  const previewSrc = image.pending?.previewUrl || form.image_url || '';
   const isFormValid = Boolean(previewSrc); // an image (existing or pending) is required
 
   const confirmHide = (banner) =>
@@ -149,16 +135,7 @@ const Banners = () => {
     }
     if (selected?.is_active && !form.is_active && !(await confirmHide(selected))) return;
     try {
-      // Upload the pending file first (if any) to get a Cloudinary URL.
-      let imageUrl = form.image_url;
-      if (pendingFile) {
-        setIsUploading(true);
-        const result = await uploadImage(pendingFile.file).unwrap();
-        imageUrl = result?.url || '';
-        setIsUploading(false);
-        if (!imageUrl) throw new Error('Upload did not return a URL');
-      }
-
+      const imageUrl = await image.upload(uploadImage, form.image_url);
       const payload = {
         title: form.title.trim() || undefined,
         image_url: imageUrl,
@@ -172,14 +149,7 @@ const Banners = () => {
         // On update, send link_url/title even when cleared so they can be removed.
         await updateBanner({
           bannerId: selected.id,
-          data: {
-            title: form.title.trim(),
-            image_url: imageUrl,
-            link_url: form.link_url.trim(),
-            placement: form.placement,
-            audience: form.audience,
-            is_active: form.is_active,
-          },
+          data: { ...payload, title: form.title.trim(), link_url: form.link_url.trim() },
         }).unwrap();
         toast.success('Banner updated');
       } else {
@@ -188,7 +158,6 @@ const Banners = () => {
       }
       closeModal();
     } catch (error) {
-      setIsUploading(false);
       toast.error(getApiErrorMessage(error, 'Failed to save banner'));
     }
   };
@@ -357,7 +326,7 @@ const Banners = () => {
         onClose={closeModal}
         title={selected ? 'Edit Banner' : 'Add New Banner'}
         size="md"
-        isDirty={Boolean(pendingFile) || hasChanges(form, formOf(selected))}
+        isDirty={Boolean(image.pending) || hasChanges(form, selected ? formOf(selected) : blankForm)}
         isBusy={isCreating || isUpdating || isUploading}
         footer={
           <div className="form-actions">

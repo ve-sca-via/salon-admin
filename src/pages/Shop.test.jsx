@@ -131,6 +131,20 @@ describe('Shop: categories', () => {
     expect(rows[0]).toContain('Makeup');
   });
 
+  it('puts the old order back when the server refuses the new one', async () => {
+    server.use(
+      http.put(`${SHOP}/categories/reorder`, () =>
+        HttpResponse.json({ detail: 'Reorder failed' }, { status: 500 })
+      )
+    );
+    const user = userEvent.setup();
+    renderShop();
+    await user.click(await screen.findByRole('button', { name: 'Move Makeup up' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getAllByRole('listitem')[0].textContent).toContain('Hair Care'));
+  });
+
   it('renames with only the name, warning that its products move too', async () => {
     const user = userEvent.setup();
     renderShop();

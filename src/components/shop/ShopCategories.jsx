@@ -29,7 +29,6 @@ const formOf = (category) =>
 
 const countText = (n) => `${n} product${n === 1 ? '' : 's'}`;
 
-/** The shop's category tiles: order, image, name and whether they show. */
 export const ShopCategories = () => {
   const confirm = useConfirm();
   const { data, isLoading, error, refetch } = useGetShopCategoriesQuery();
@@ -122,6 +121,7 @@ export const ShopCategories = () => {
       await reorderCategories(next.map((c, i) => ({ id: c.id, sort_order: i }))).unwrap();
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Failed to reorder categories'));
+      throw err;
     }
   };
 

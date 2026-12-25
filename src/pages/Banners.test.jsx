@@ -55,6 +55,19 @@ describe('Banners (admin)', () => {
     expect(placements).toContain('shop');
   });
 
+  it('starts a new banner in the shop when the list shows the shop, and closes untouched without asking', async () => {
+    const user = userEvent.setup();
+    renderPage(<Banners />, [bannerApi]);
+    await screen.findByText('Diwali offers');
+    await user.click(screen.getByRole('button', { name: 'Shop page' }));
+    await user.click(screen.getByRole('button', { name: '+ Add Banner' }));
+
+    expect(screen.getByRole('combobox', { name: 'Placement' })).toHaveValue('shop');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByText('Add New Banner')).not.toBeInTheDocument());
+    expect(screen.queryByText('Discard your changes?')).not.toBeInTheDocument();
+  });
+
   it('previews a shop banner on a phone and on desktop, and saves its placement and audience', async () => {
     const user = userEvent.setup();
     renderPage(<Banners />, [bannerApi]);

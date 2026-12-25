@@ -567,7 +567,6 @@ const Products = () => {
         />
       </div>
 
-      {/* Badge, with the card as the shop shows it */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <Input
           label="Card badge"
