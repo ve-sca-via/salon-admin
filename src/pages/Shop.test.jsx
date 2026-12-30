@@ -29,7 +29,7 @@ const category = (id, name, sort_order, product_count) => ({
 
 const collection = (overrides) => ({
   id: 'col', title: 'Row', subtitle: null, slug: 'row', kind: 'row', image_url: null, audience: 'all',
-  sort_order: 0, is_active: true, starts_at: null, ends_at: null,
+  sort_order: 0, is_active: true, starts_at: null, ends_at: null, discount_percent: null,
   items: [{ product_id: 'p1', sort_order: 0, name: 'Hair Serum', image_url: null, is_active: true, stock_quantity: 4 }],
   ...overrides,
 });
@@ -42,7 +42,7 @@ beforeEach(() => {
   requests = [];
   categories = [category('c1', 'Hair Care', 0, 3), category('c2', 'Makeup', 1, 0)];
   collections = [
-    collection({ id: 'live', title: 'Weekend flash deal', kind: 'flash_deal', ends_at: iso(5 * HOUR), sort_order: 0 }),
+    collection({ id: 'live', title: 'Weekend flash deal', kind: 'flash_deal', ends_at: iso(5 * HOUR), discount_percent: 20, sort_order: 0 }),
     collection({ id: 'soon', title: 'Summer skin', starts_at: iso(48 * HOUR), sort_order: 1 }),
     collection({ id: 'over', title: 'Diwali picks', ends_at: iso(-HOUR), sort_order: 2 }),
     collection({ id: 'off', title: 'Bulk-buy', audience: 'b2b', is_active: false, items: [], sort_order: 3 }),
@@ -78,6 +78,12 @@ beforeEach(() => {
     http.put(`${SHOP}/collections/:id/items`, async ({ request }) => {
       await log('PUT', request.url, request);
       return HttpResponse.json({ success: true, collection: collections.at(-1) });
+    }),
+    http.put(`${SHOP}/collections/:id`, async ({ request, params }) => {
+      const body = await log('PUT', request.url, request);
+      const i = collections.findIndex((c) => c.id === params.id);
+      collections[i] = { ...collections[i], ...body };
+      return HttpResponse.json({ success: true, collection: collections[i] });
     }),
     http.get(`${PRODUCTS}/admin/all`, ({ request }) => {
       const search = new URL(request.url).searchParams.get('search') || '';
@@ -171,6 +177,7 @@ describe('Shop: collections', () => {
     const flash = await row('Weekend flash deal');
     expect(within(flash).getByText('Live')).toBeInTheDocument();
     expect(within(flash).getByText(/^Ends in 4h 59m|^Ends in 5h 00m/)).toBeInTheDocument();
+    expect(within(flash).getByText('20% off')).toBeInTheDocument();
     expect(within(await row('Summer skin')).getByText('Scheduled')).toBeInTheDocument();
     expect(within(await row('Diwali picks')).getByText('Ended')).toBeInTheDocument();
 
@@ -191,6 +198,23 @@ describe('Shop: collections', () => {
 
     expect(await screen.findByText('A flash deal needs an end: it drives the countdown')).toBeInTheDocument();
     expect(requests).toHaveLength(0);
+  });
+
+  it('will not save a flash deal without a discount, then sends the one entered', async () => {
+    const user = userEvent.setup();
+    renderShop('/shop?tab=collections');
+    const flash = (await screen.findByText('Weekend flash deal')).closest('li');
+    await user.click(within(flash).getByRole('button', { name: 'Edit' }));
+
+    await user.clear(screen.getByLabelText('Discount % *'));
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Enter a discount between 1 and 90%')).toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+
+    await user.type(screen.getByLabelText('Discount % *'), '25');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].body).toMatchObject({ kind: 'flash_deal', discount_percent: 25 });
   });
 
   it('creates a collection, then saves its products in the order picked', async () => {
