@@ -38,6 +38,7 @@ const EMPTY_FORM = {
   audience: 'all',
   starts_at: '',
   ends_at: '',
+  discount_percent: '',
   image_url: '',
   is_active: true,
 };
@@ -51,6 +52,7 @@ const formOf = (collection) =>
         audience: collection.audience,
         starts_at: isoToLocalInput(collection.starts_at),
         ends_at: isoToLocalInput(collection.ends_at),
+        discount_percent: collection.discount_percent ?? '',
         image_url: collection.image_url || '',
         is_active: collection.is_active,
       }
@@ -71,6 +73,10 @@ const findErrors = (form) => {
   if (form.kind === 'flash_deal' && !form.ends_at) errors.ends_at = 'A flash deal needs an end: it drives the countdown';
   else if (form.starts_at && form.ends_at && new Date(form.ends_at) <= new Date(form.starts_at)) {
     errors.ends_at = 'Must be after the start';
+  }
+  const percent = Number(form.discount_percent);
+  if (form.kind === 'flash_deal' && !(percent >= 1 && percent <= 90)) {
+    errors.discount_percent = 'Enter a discount between 1 and 90%';
   }
   return errors;
 };
@@ -177,6 +183,7 @@ export const ShopCollections = () => {
         audience: form.audience,
         starts_at: localInputToIso(form.starts_at),
         ends_at: localInputToIso(form.ends_at),
+        discount_percent: form.kind === 'flash_deal' ? Number(form.discount_percent) : null,
         image_url: imageUrl || null,
         is_active: form.is_active,
       };
@@ -272,6 +279,7 @@ export const ShopCollections = () => {
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
                       <StatusBadge status={status} />
                       <Badge variant={collection.kind === 'flash_deal' ? 'warning' : 'primary'}>{KINDS[collection.kind]}</Badge>
+                      {collection.kind === 'flash_deal' && <span>{collection.discount_percent}% off</span>}
                       {collection.audience !== 'all' && <Badge>{AUDIENCES[collection.audience]}</Badge>}
                       <span className={collection.items.length ? '' : 'text-amber-700'}>
                         {collection.items.length ? `${collection.items.length} products` : 'No products: not shown'}
@@ -341,7 +349,7 @@ export const ShopCollections = () => {
               value={form.kind}
               onChange={(e) => updateField('kind', e.target.value)}
               options={toOptions(KINDS)}
-              help={form.kind === 'flash_deal' ? 'Shown in a highlighted band with a countdown. Prices do not change.' : undefined}
+              help={form.kind === 'flash_deal' ? 'Shown in a highlighted band with a countdown. Prices drop until it ends.' : undefined}
             />
             <Select
               label="Shown to"
@@ -367,6 +375,19 @@ export const ShopCollections = () => {
               {...errorProps('ends_at')}
             />
           </div>
+          {form.kind === 'flash_deal' && (
+            <Input
+              label="Discount % *"
+              type="number"
+              min="1"
+              max="90"
+              step="0.01"
+              value={form.discount_percent}
+              onChange={(e) => updateField('discount_percent', e.target.value)}
+              help="Taken off the price each buyer already pays (sale or wholesale price). Coupons still work on top."
+              {...errorProps('discount_percent')}
+            />
+          )}
           <ImageField
             label="Tile image (optional)"
             src={image.pending?.previewUrl || form.image_url}
